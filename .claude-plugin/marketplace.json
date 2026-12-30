@@ -16,6 +16,7 @@
         "./skills/diagram",
         "./skills/explain-before-shorten",
         "./skills/package-manager",
+        "./skills/regression-safe-migration",
         "./skills/review-tone",
         "./skills/slide-writing",
         "./skills/subagent-brief",
