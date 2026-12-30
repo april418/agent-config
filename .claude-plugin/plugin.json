@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "agent-config",
-  "description": "orchestrate・git と Issue の手順・記事・図・スライド・UI の点検などの自作 skill",
+  "description": "orchestrate・git と Issue の手順・記事・図・スライド・UI の点検・3D モデル制作などの自作 skill",
   "author": {
     "name": "april418"
   },

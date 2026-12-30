@@ -8,9 +8,12 @@
   "plugins": [
     {
       "name": "agent-config",
-      "description": "orchestrate・git と Issue の手順・記事・図・スライド・UI の点検などの自作 skill",
+      "description": "orchestrate・git と Issue の手順・記事・図・スライド・UI の点検・3D モデル制作などの自作 skill",
       "source": "./",
       "skills": [
+        "./skills/anime-model-build",
+        "./skills/anime-model-motion",
+        "./skills/anime-model-refine",
         "./skills/article-tone",
         "./skills/bug-report",
         "./skills/diagram",

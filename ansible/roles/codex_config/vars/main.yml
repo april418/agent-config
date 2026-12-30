@@ -16,6 +16,9 @@ codex_frontend_design_dir: "{{ ansible_facts['env'].XDG_DATA_HOME | default(ansi
 # orchestrate は Claude Code の subagent と worktree の分離を前提にした手順なので入れない。
 # rule-inventory は Claude Code のメモリ（~/.claude/projects）を見る手順なので入れない。
 codex_shared_skills:
+  - anime-model-build
+  - anime-model-motion
+  - anime-model-refine
   - article-tone
   - bug-report
   - diagram
