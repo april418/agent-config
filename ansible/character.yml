@@ -1,0 +1,16 @@
+---
+# キャラクターを選び直し、入っている指示を作り直す。dotfiles character set が dotfiles-v2 の ansible/character.yml から取り込む。
+- name: Select and copy the character
+  ansible.builtin.include_role:
+    name: "{{ agent_config_dir }}/ansible/roles/claude_config"
+    tasks_from: character
+
+- name: Regenerate Codex global instructions
+  ansible.builtin.include_role:
+    name: "{{ agent_config_dir }}/ansible/roles/codex_config"
+    tasks_from: instructions
+
+- name: Regenerate Antigravity global instructions
+  ansible.builtin.include_role:
+    name: "{{ agent_config_dir }}/ansible/roles/antigravity_config"
+    tasks_from: instructions

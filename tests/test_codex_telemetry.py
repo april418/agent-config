@@ -13,7 +13,7 @@ try:
 except ModuleNotFoundError:
     tomllib = None
 
-SCRIPT = Path(__file__).resolve().parent.parent / "ansible/roles/codex/files/turn_off_telemetry.py"
+SCRIPT = Path(__file__).resolve().parent.parent / "ansible/roles/codex_config/files/turn_off_telemetry.py"
 
 
 @unittest.skipIf(tomllib is None, "tomllib は Python 3.11 から")

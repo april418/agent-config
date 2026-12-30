@@ -1,5 +1,5 @@
 ---
-# ansible/character.yml（dotfiles character set）はこのファイルだけを流す。
+# ansible/character.yml（dotfiles character set が使う）は、このロールのうちこのファイルだけを流す。
 - name: Ensure rules directory exists
   ansible.builtin.file:
     path: "{{ ansible_facts['env'].HOME }}/.claude/rules"
@@ -8,7 +8,7 @@
 
 - name: Select the character
   ansible.builtin.include_tasks: select.yml
-  # プレイブックは pre_tasks で決め済み。ロールだけを流したときはここで決める。
+  # dotfiles-v2 のプレイブックは pre_tasks で決め済み。
   when: claude_character_selected is not defined
 
 - name: Copy character

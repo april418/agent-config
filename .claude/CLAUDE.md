@@ -1,66 +1,69 @@
-# dotfiles-v2
+# agent-config
 
-`install` が Ansible を入れ、`ansible/playbook.yml` で各ツールの設定を
-ホームディレクトリへ配置する。ツールごとに `ansible/roles/<tool>/` を持つ。
+Claude Code・Codex・Antigravity CLI に配る指示・skill・フック・設定と、その配置処理を持つ。
+dotfiles-v2 のプレイブックが `~/.agent-config` に clone して流す。
 
-## `agents/` は配布物である
+## ほとんどのファイルは配布物である
 
-このディレクトリの中身は下の表の配置先（ほとんどは `~/.claude/`）へコピーされ、
-すべてのプロジェクトで効く。このリポジトリ向けの指示ではない。
+次の表のものはホームディレクトリへ配置され、すべてのプロジェクトで効く。このリポジトリ向けの指示ではない。
 
-| リポジトリ                                                        | 配置先                                      |
-| ----------------------------------------------------------------- | ------------------------------------------- |
-| `agents/AGENTS.md`                                                | `~/.claude/CLAUDE.md`（ユーザー全体の指示） |
-| `agents/hooks/` `agents/skills/` `agents/agents/` `agents/rules/` | `~/.claude/` の同名ディレクトリ             |
-| `agents/characters/<名前>.md`（`claude_character` で選んだ 1 つ） | `~/.claude/rules/character.md`              |
-| `agents/settings.json`                                            | `~/.claude/settings.json`                   |
-| `agents/bin/evacuate`                                             | `~/.local/bin/evacuate`                     |
-| `agents/ccstatusline.json`                                        | `~/.config/ccstatusline/settings.json`      |
+| リポジトリ                                                 | 配置先                                      |
+| ---------------------------------------------------------- | ------------------------------------------- |
+| `global/AGENTS.md`                                         | `~/.claude/CLAUDE.md`（ユーザー全体の指示） |
+| `hooks/` `skills/` `agents/` `rules/`                      | `~/.claude/` の同名ディレクトリ             |
+| `characters/<名前>.md`（`claude_character` で選んだ 1 つ） | `~/.claude/rules/character.md`              |
+| `settings.json`                                            | `~/.claude/settings.json`                   |
+| `bin/evacuate`                                             | `~/.local/bin/evacuate`                     |
+| `ccstatusline.json`                                        | `~/.config/ccstatusline/settings.json`      |
 
-- 編集はプレイブックを流すまで配置先に反映されない。動作確認は
-  `HOME` を一時ディレクトリに向けて claude ロールだけを流すと、実環境を
-  汚さずに配置結果を見られる
-- `agents/settings.json` は上書きではなく、配置先の既存の内容へ重ねる。
+- `skills/` はリンクで配置し、`~/.agent-config` を pull した時点で効く。ほかは、プレイブックを流すまで配置先に
+  反映されない。動作確認は `HOME` を一時ディレクトリに向けて `ansible/playbook.yml` を流すと、実環境を汚さずに
+  配置結果を見られる（README の「配置」）
+- `ansible/` 直下の `select.yml`・`deploy.yml`・`character.yml` と、README の「変数」は dotfiles-v2 の `agents` ロールが
+  使う。名前や意味を変えるときは、dotfiles-v2 も一緒に直す。直すまで、配置が止まる
+- 配置するファイルやディレクトリを最上位に足したら、dotfiles-v2 の `ansible/roles/dotfiles/files/dotfiles` の `AGENT_PATHS`
+  にも足す。足さないと、変えても `dotfiles check` が未適用と知らせない
+- `settings.json` は上書きではなく、配置先の既存の内容へ重ねる。
   ここにあるキーは配列も含めてリポジトリ側の値になるため、`/model` や
   `/permissions` で配置先を変えても、そのキーなら流すたびに戻る。キーを
   消しても配置先には残るので、`~/.claude/settings.json` からも手で消す。
   `hooks` のイベントをやめるときは、キーを消さずに空の並び（`"PostToolUse": []`）を
   残すと、流すたびに配置先の古い登録も空になる
-- Claude の実行時だけツールの挙動を変えたくなったら、`agents/settings.json` の allow 規則や
-  skill の例外を足す前に、そのツールのロール（pnpm・npm・uv など）のグローバル設定で解決
+- Claude の実行時だけツールの挙動を変えたくなったら、`settings.json` の allow 規則や
+  skill の例外を足す前に、そのツールを入れる dotfiles-v2 のロール（pnpm・npm・uv など）のグローバル設定で解決
   できないかを見る。グローバル設定ならユーザー自身の操作も同じ扱いになり、skill が自分の規則に
   例外を掘らずに済む。allow 規則や例外を足すときは、理由と代替案を示してユーザーに選ばせる
 - プラグインの `extraKnownMarketplaces` と `enabledPlugins` は、バージョンを変数で持つため
-  `ansible/roles/claude/vars/main.yml` の `claude_plugin_settings` に置き、`agents/settings.json` の後に重ねる。
+  `ansible/roles/claude_config/vars/main.yml` の `claude_plugin_settings` に置き、`settings.json` の後に重ねる。
   バージョンを上げたり外したりした後に配置先で流すコマンドは、README の「Claude Code のプラグイン」にある
-- `agents/rules/` の .md は配置先で毎セッション読まれる。リポジトリで消したり改名したり
+- `rules/` の .md は配置先で毎セッション読まれる。リポジトリで消したり改名したり
   しても配置先には残って効き続けるので、`~/.claude/rules/` からも `evacuate` で取り除く。
-  `character.md` はキャラクターのタスクが書くので、`agents/rules/` に同じ名前を置かない
-- skill のうち `ansible/roles/codex/vars/main.yml` の `codex_shared_skills` に挙げたものは、
-  codex ロールが `~/.agents/skills/` にもリンクして Codex に見せる。skill を足したり改名したり
+  `character.md` はキャラクターのタスクが書くので、`rules/` に同じ名前を置かない
+- skill のうち `ansible/roles/codex_config/vars/main.yml` の `codex_shared_skills` に挙げたものは、
+  codex_config ロールが `~/.agents/skills/` にもリンクして Codex に見せる。skill を足したり改名したり
   消したりしたら、Codex に見せるかを決めてこの一覧も直す。直さないと、足した skill が Codex に
-  見えず、消した skill の古いコピーへのリンクが残る。手順は README の「Codex / ChatGPT のグローバル指示」にある
-- hook の登録（`agents/settings.json` の `hooks`）のうち `ansible/roles/codex/vars/main.yml` の
-  `codex_shared_hooks` に挙げたものは、codex ロールが `~/.codex/hooks.json` にも登録する。hook を足したり
+  見えず、消した skill への切れたリンクが残る。手順は README の「Codex / ChatGPT のグローバル指示」にある
+- hook の登録（`settings.json` の `hooks`）のうち `ansible/roles/codex_config/vars/main.yml` の
+  `codex_shared_hooks` に挙げたものは、codex_config ロールが `~/.codex/hooks.json` にも登録する。hook を足したり
   改名したりしたら、Codex に登録するかを決めてこの一覧も直す。直さないと、足した hook が Codex で走らない
-- `agents/agents/` の md は、`ansible/roles/codex/vars/main.yml` の `codex_excluded_agents` に挙げたものを除き、
-  codex ロールが `~/.codex/agents/<名前>.toml` にもする。md を消したり改名したりしたら、`~/.codex/agents/` の
+- `agents/` の md は、`ansible/roles/codex_config/vars/main.yml` の `codex_excluded_agents` に挙げたものを除き、
+  codex_config ロールが `~/.codex/agents/<名前>.toml` にもする。md を消したり改名したりしたら、`~/.codex/agents/` の
   toml も `evacuate` で取り除き、除外の一覧の名前も直す。toml を残すと消した agent が Codex に出続け、
   除外の名前が古いと外したはずの md が Codex に配られる
-- `agents/AGENTS.md` は、`ansible/roles/antigravity/vars/main.yml` の `antigravity_excluded_sections` に挙げた節を除き、
-  antigravity ロールが `~/.gemini/GEMINI.md` にもする。節を足したり見出しを変えたりしたら、`agy` に渡すかを決めて
+- `global/AGENTS.md` は、`ansible/roles/antigravity_config/vars/main.yml` の `antigravity_excluded_sections` に挙げた節を除き、
+  antigravity_config ロールが `~/.gemini/GEMINI.md` にもする。節を足したり見出しを変えたりしたら、`agy` に渡すかを決めて
   この一覧も直す。「キャラクター」の節と選んだキャラクターは、同じロールが `~/.gemini/config/rules/` に分けて置く。
-  `agy` は 1 つのファイルを 24,000 バイトで切り捨てるので、ロールは上限を超えた指示を置かない。`agents/characters/` は、
+  `agy` は 1 つのファイルを 24,000 バイトで切り捨てるので、ロールは上限を超えた指示を置かない。`characters/` は、
   表の桁揃えの空白を除いてこの大きさに収める
-- **このファイルを消さない。** リポジトリに CLAUDE.md が 1 つも無いと、
-  Claude Code は `agents/AGENTS.md` をこのリポジトリの指示として読み込む
+- **このファイルを消さない。** このリポジトリ向けの指示はここにしか無い。共通の指示を最上位の
+  `AGENTS.md` に戻さないのも、Codex や Claude Code がこのリポジトリ向けの指示として読み込むためである
 
 ## 配布する指示を書き換えるとき
 
-`agents/AGENTS.md`・`agents/rules/`・`agents/skills/`・`agents/agents/`・`agents/characters/`
+`global/AGENTS.md`・`rules/`・`skills/`・`agents/`・`characters/`
 は、Claude Code で選べる最新の Opus と Fable に向けて次のように書く。
 
-- `agents/AGENTS.md` は 200 行前後に収める。長いと遵守が落ちる
+- `global/AGENTS.md` は 200 行前後に収める。長いと遵守が落ちる
   （[memory](https://code.claude.com/docs/en/memory)）。毎回の作業で効く判断だけを置き、
   手順は skill かスクリプトへ出す
 - 強調（`【最重要】`、太字の重ね、「必ず」「一切」）で守らせない。今のモデルは素直に
@@ -77,12 +80,12 @@
 - 汎用の「検証しろ」「subagent で検証しろ」を書かない。今のモデルは頼まれなくても確かめるので、
   重ねると過剰な検証と委譲を招く（[prompting-claude-opus-5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5)）。
   何をどの場面で確かめるかまで書く
-- キャラクターは形容詞ではなく、`agents/AGENTS.md` の「場面ごとの振る舞い」と同じ場面名
+- キャラクターは形容詞ではなく、`global/AGENTS.md` の「場面ごとの振る舞い」と同じ場面名
   での反応で書く。ペルソナを状況と振る舞いで組むとロールプレイの再現度が上がり
   （[arXiv 2609.21349](https://arxiv.org/abs/2609.21349)）、振る舞いを名指しした指示は
   ペルソナを入れ直すより逸脱を抑える（[arXiv 2609.24532](https://arxiv.org/abs/2609.24532)）
 - ほかのファイル（キャラクター、skill、フックのコメント）が節の名前で参照しているので、
-  見出しを変えたら `grep -rn "<旧い見出し>" agents ansible/roles/antigravity` で参照を直す
+  見出しを変えたら `grep -rn "<旧い見出し>" --exclude-dir=.git .` で参照を直す
 
 書き換えたら、前後で `/doctor prompt-audit` を流して指摘を比べるよう、ユーザーに
 提案する。`/doctor` はデスクトップアプリでは開けないので、ターミナルで `claude` を起動して

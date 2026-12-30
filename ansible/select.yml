@@ -1,0 +1,6 @@
+---
+# キャラクターを選んで claude_character_selected を決める。入力を先に済ませたいプレイブックが、deploy.yml の前に取り込む。
+- name: Select the character
+  ansible.builtin.include_role:
+    name: "{{ agent_config_dir }}/ansible/roles/claude_config"
+    tasks_from: select

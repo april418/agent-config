@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches:
-      - master
+      - main
 
 permissions: {}
 
@@ -24,16 +24,16 @@ jobs:
         with:
           persist-credentials: false
 
-      # バージョンは手元に入れるロールの vars から読み、手元と揃える。手元が古くなったら dotfiles check が知らせる。
+      # 手元のバージョンは dotfiles-v2 のロールが決めるので、そこから読んで揃える。
       - name: Read pinned versions
         id: versions
         run: |
           for tool in prettier ruff shfmt; do
-            vars="ansible/roles/${tool}/vars/main.yml"
-            version="$(yq -r ".${tool}_version" "$vars")"
+            vars="https://raw.githubusercontent.com/april418/dotfiles-v2/master/ansible/roles/${tool}/vars/main.yml"
+            version="$(curl -fsSL --retry 3 "$vars" | yq -r ".${tool}_version")"
             # 空のまま進むと、npm はバージョンを付けずに最新を入れてしまう。
             if [[ ! "$version" =~ ^v?[0-9]+(\.[0-9]+)+$ ]]; then
-              echo "::error file=${vars}::${tool}_version is not a version (${version})"
+              echo "::error::${vars}: ${tool}_version is not a version (${version})"
               exit 1
             fi
             echo "${tool}=${version}" >> "$GITHUB_OUTPUT"
@@ -59,11 +59,9 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: prettier --check .
 
-      # shfmt はディレクトリを辿ると .bashrc などの隠しファイルを飛ばすので、名指しで渡す。
-      # zsh のファイルは意味の変わる書き換えをするので渡さない。
       - name: shfmt
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: git ls-files -z -- '*.sh' install '*/.bashrc' '*/.bash_profile' | xargs -0 shfmt --diff
+        run: git ls-files -z -- '*.sh' | xargs -0 shfmt --diff
 
       - name: ruff format
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
