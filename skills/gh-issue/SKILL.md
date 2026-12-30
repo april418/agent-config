@@ -294,7 +294,7 @@ Issue が GitHub Projects に入っていれば、着手・手放し・済ませ
 同じ状態が見えるようにするためである。Issue を Project に足すこと、選択肢やフィールドを作ることはしない。どちらも
 Project の設定を変える。
 
-自分で足していない Issue も、Project の自動追加や人の手で入っていることがある。入っているかは推さずに、`view` の
+自分で足していない Issue も、Project の自動追加や人の手で入っていることがある。入っているかは推測せずに、`view` の
 `projects` で読む。`projects` は Issue が入っている Project ごとの number・title・owner・今の Status（`status`）・Status の
 選択肢（`options`）で、空の一覧ならどの Project にも入っていない。`projects` が null なら読めておらず、理由は
 `projects_error` にある（`INSUFFICIENT_SCOPES` は `read:project` のスコープが無い）。Issue を立てる問いや報告に
@@ -321,14 +321,18 @@ gh project item-edit <number> --owner <owner> --url <Issue の URL> --field Stat
 - 承認は、着手の確認（「書き込みと承認」の表）に含む。確認に文面が無いとき（ユーザーの言葉や引数で得たとき）は、
   最初の書き込みの前のメッセージで、どの Project の Status を変えるかを知らせる（非対話なら最終応答に書く）。
   Project は repo とは別に見る人がいる。着手しない Issue（計画の親など）の Status は変えない。承認を取る問いが無い
-- 選択肢の名前が表に当たらなければ変えずに、その Project の選択肢を報告に書く。名前から推測して近いものを選ぶと、
-  Project ごとに意味の違う列へ動かしうる
-- Status を合わせられないとき（`projects` が null、`gh project item-edit` が失敗した、表に当たる選択肢が無くて変えなかった）は、
-  Projects にそれ以上触らずに進める。その Issue の着手・状況・手放し・済みを報告するたびに、Status を合わせられていない
-  （ボードが古いままかもしれない）ことと理由（`projects_error`、item-edit の失敗の要旨、Project の選択肢）を 1 句で書く。
+- 選択肢の名前が表に当たらなければ変えずに、変えなかったこととその Project の選択肢を最終応答に 1 回書く。名前から推測して
+  近いものを選ぶと、Project ごとに意味の違う列へ動かしうる
+- `projects` が null なら、Projects には触らずに進める。`gh project item-edit` が失敗したら、再試行は 1 回までにし、その
+  Project の今回の変更だけを飛ばす。どちらも、その Issue の着手・状況・手放し・済みを最終応答で伝えるたびに、Status を
+  合わせられていない（ボードが古いままかもしれない）ことと理由（`projects_error` か、失敗の要旨）を 1 句で書く。
   Issue ごとに書かないと、どの Issue のボードが古いかが読み手に分からない。Status は着手の確認に入る作業の一部で、
-  グローバル指示の「作業の範囲」で 1 回だけ伝える範囲の外の問題には当たらない。`INSUFFICIENT_SCOPES` のとき、ユーザーが
-  流すコマンド `gh auth refresh -s project` はセッションで一度だけ書く。認証の設定はユーザーが変える
+  グローバル指示の「作業の範囲」で 1 回だけ伝える範囲の外の問題には当たらない
+- 変えなかったか、変更を飛ばした Project も、次に状態が変わったら改めて表を当てる。そこでやめると、Issue が閉じても
+  ボードに `In Progress` のまま残る
+- `projects_error` が `INSUFFICIENT_SCOPES` のときと、item-edit がスコープ不足で失敗したときは、ユーザーが流すコマンド
+  `gh auth refresh -s project` をセッションで一度だけ書く。読み取りのスコープだけがあると、`projects` は読めて item-edit だけが
+  失敗する。認証の設定はユーザーが変える
 - セッションの途中で読めるようになったら（ユーザーがスコープを足した、など）、合わせられていない Issue を `view` で読み直し、
   その時点の状態に Status を合わせる
 
@@ -402,6 +406,7 @@ EOF
   並び、推定した順が残らない
 - 付けるラベルが `repo` の `missing_labels` にあれば、立てる前に「優先度と難易度」のコマンドで、付ける値のラベルだけを
   作る。この作成も立てる承認に含み、作ったラベルを報告に書く
+- Project に入るかを問いや報告に書くときと、立てた後の読み直しは、「Projects のステータス」に従う
 - 大きい Issue や作業を分けるときは、下の「計画として立てる」に従う
 
 ### 計画として立てる
