@@ -46,6 +46,7 @@ skill は `~/.agent-config/skills` へのリンクなので、pull した時点�
 - [docs/hooks.md](docs/hooks.md): フックが止めるもの、通し方、拾えないもの
 - [docs/characters.md](docs/characters.md): キャラクターの選び方と足し方
 - [docs/plugins.md](docs/plugins.md): yomiyasu と frontend-design の入れ方、上げ方、外し方
+- [docs/cloud.md](docs/cloud.md): claude.ai のプロジェクトなど、クラウドのセッションで skill を使う
 - [docs/codex.md](docs/codex.md): Codex / ChatGPT デスクトップへの配置
 - [docs/antigravity.md](docs/antigravity.md): Antigravity CLI への配置と、指示の大きさの上限
 - [docs/telemetry.md](docs/telemetry.md): 切っているテレメトリと、切れないもの

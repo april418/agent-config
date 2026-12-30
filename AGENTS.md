@@ -43,6 +43,8 @@ dotfiles-v2 のプレイブックが `~/.agent-config` に clone して流す。
   codex_config ロールが `~/.agents/skills/` にもリンクして Codex に見せる。skill を足したり改名したり
   消したりしたら、Codex に見せるかを決めてこの一覧も直す。直さないと、足した skill が Codex に
   見えず、消した skill への切れたリンクが残る。手順は `docs/codex.md` にある
+- クラウドのセッションには、`.claude-plugin/marketplace.json` の `skills` に並べた skill だけが渡る。skill を足したり改名したり
+  消したりしたら、渡すかを決めてこの一覧も直す。端末のファイルやフックに頼る skill は並べない（`docs/cloud.md`）
 - hook の登録（`settings.json` の `hooks`）のうち `ansible/roles/codex_config/vars/main.yml` の
   `codex_shared_hooks` に挙げたものは、codex_config ロールが `~/.codex/hooks.json` にも登録する。hook を足したり
   改名したりしたら、Codex に登録するかを決めてこの一覧も直す。直さないと、足した hook が Codex で走らない

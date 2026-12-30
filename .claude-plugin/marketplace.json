@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "april418",
+  "description": "april418 の agent-config から、クラウドのセッションでも使える skill を配る",
+  "owner": {
+    "name": "april418"
+  },
+  "plugins": [
+    {
+      "name": "agent-config",
+      "description": "記事・図・スライド・UI の点検・レビューコメントなどの自作 skill",
+      "source": "./",
+      "skills": [
+        "./skills/article-tone",
+        "./skills/bug-report",
+        "./skills/diagram",
+        "./skills/explain-before-shorten",
+        "./skills/package-manager",
+        "./skills/review-tone",
+        "./skills/slide-writing",
+        "./skills/subagent-brief",
+        "./skills/ui-audit"
+      ]
+    }
+  ]
+}
