@@ -18,7 +18,7 @@ dotfiles-v2 のプレイブックが `~/.agent-config` に clone して流す。
 
 - `skills/` はリンクで配置し、`~/.agent-config` を pull した時点で効く。ほかは、プレイブックを流すまで配置先に
   反映されない。動作確認は `HOME` を一時ディレクトリに向けて `ansible/playbook.yml` を流すと、実環境を汚さずに
-  配置結果を見られる（README の「配置」）
+  配置結果を見られる（README の「単体で流す」）
 - `ansible/` 直下の `select.yml`・`deploy.yml`・`character.yml` と、README の「変数」は dotfiles-v2 の `agents` ロールが
   使う。名前や意味を変えるときは、dotfiles-v2 も一緒に直す。直すまで、配置が止まる
 - 配置するファイルやディレクトリを最上位に足したら、dotfiles-v2 の `ansible/roles/dotfiles/files/dotfiles` の `AGENT_PATHS`
@@ -35,14 +35,14 @@ dotfiles-v2 のプレイブックが `~/.agent-config` に clone して流す。
   例外を掘らずに済む。allow 規則や例外を足すときは、理由と代替案を示してユーザーに選ばせる
 - プラグインの `extraKnownMarketplaces` と `enabledPlugins` は、バージョンを変数で持つため
   `ansible/roles/claude_config/vars/main.yml` の `claude_plugin_settings` に置き、`settings.json` の後に重ねる。
-  バージョンを上げたり外したりした後に配置先で流すコマンドは、README の「Claude Code のプラグイン」にある
+  バージョンを上げたり外したりした後に配置先で流すコマンドは、`docs/plugins.md` にある
 - `rules/` の .md は配置先で毎セッション読まれる。リポジトリで消したり改名したり
   しても配置先には残って効き続けるので、`~/.claude/rules/` からも `evacuate` で取り除く。
   `character.md` はキャラクターのタスクが書くので、`rules/` に同じ名前を置かない
 - skill のうち `ansible/roles/codex_config/vars/main.yml` の `codex_shared_skills` に挙げたものは、
   codex_config ロールが `~/.agents/skills/` にもリンクして Codex に見せる。skill を足したり改名したり
   消したりしたら、Codex に見せるかを決めてこの一覧も直す。直さないと、足した skill が Codex に
-  見えず、消した skill への切れたリンクが残る。手順は README の「Codex / ChatGPT のグローバル指示」にある
+  見えず、消した skill への切れたリンクが残る。手順は `docs/codex.md` にある
 - hook の登録（`settings.json` の `hooks`）のうち `ansible/roles/codex_config/vars/main.yml` の
   `codex_shared_hooks` に挙げたものは、codex_config ロールが `~/.codex/hooks.json` にも登録する。hook を足したり
   改名したりしたら、Codex に登録するかを決めてこの一覧も直す。直さないと、足した hook が Codex で走らない
@@ -55,6 +55,8 @@ dotfiles-v2 のプレイブックが `~/.agent-config` に clone して流す。
   この一覧も直す。「キャラクター」の節と選んだキャラクターは、同じロールが `~/.gemini/config/rules/` に分けて置く。
   `agy` は 1 つのファイルを 24,000 バイトで切り捨てるので、ロールは上限を超えた指示を置かない。`characters/` は、
   表の桁揃えの空白を除いてこの大きさに収める
+- README には、使う人が最初に要ることだけを書く。仕組みや例外の説明は `docs/` の該当するファイルに書く。
+  README に足し続けると、読む人が必要な情報を見つけられなくなる
 - **このファイルを消さない。** このリポジトリ向けの指示はここにしか無い。共通の指示を最上位の
   `AGENTS.md` に戻さないのも、Codex や Claude Code がこのリポジトリ向けの指示として読み込むためである
 
