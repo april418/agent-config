@@ -17,17 +17,17 @@ skill は `~/.agent-config/skills` へのリンクなので、pull した時点�
 
 ## 中身と配置先
 
-| 場所                | 中身                        | Claude Code                            | Codex                                        | `agy`                               |
-| ------------------- | --------------------------- | -------------------------------------- | -------------------------------------------- | ----------------------------------- |
-| `global/AGENTS.md`  | 共通の指示                  | `~/.claude/CLAUDE.md`                  | `~/.codex/AGENTS.md`                         | `~/.gemini/GEMINI.md`（一部を除く） |
-| `rules/`            | コメントの書き方などの規則  | `~/.claude/rules/`                     | `~/.codex/AGENTS.md`                         | —                                   |
-| `characters/`       | 応答のキャラクター          | `~/.claude/rules/character.md`         | `~/.codex/AGENTS.md`                         | `~/.gemini/config/rules/`           |
-| `skills/`           | 作業の手順                  | `~/.claude/skills/`                    | `~/.agents/skills/`（一部を除く）            | Codex と同じ                        |
-| `agents/`           | subagent の定義             | `~/.claude/agents/`                    | `~/.codex/agents/`（一部を除く）             | —                                   |
-| `hooks/`            | フックのスクリプト          | `~/.claude/hooks/`                     | `~/.codex/hooks.json` から呼ぶ（一部を除く） | —                                   |
-| `settings.json`     | 権限・フックの登録など      | `~/.claude/settings.json` に重ねる     | —                                            | —                                   |
-| `ccstatusline.json` | ステータス行の設定          | `~/.config/ccstatusline/settings.json` | —                                            | —                                   |
-| `bin/evacuate`      | `rm` の代わりの退避コマンド | `~/.local/bin/evacuate`                | 同じ                                         | 同じ                                |
+| 場所                                   | 中身                        | Claude Code                            | Codex                                        | `agy`                               |
+| -------------------------------------- | --------------------------- | -------------------------------------- | -------------------------------------------- | ----------------------------------- |
+| `global/AGENTS.md`                     | 共通の指示                  | `~/.claude/CLAUDE.md`                  | `~/.codex/AGENTS.md`                         | `~/.gemini/GEMINI.md`（一部を除く） |
+| `rules/`                               | コメントの書き方などの規則  | `~/.claude/rules/`                     | `~/.codex/AGENTS.md`                         | —                                   |
+| `characters/`                          | 応答のキャラクター          | `~/.claude/rules/character.md`         | `~/.codex/AGENTS.md`                         | `~/.gemini/config/rules/`           |
+| `skills/`                              | 作業の手順                  | `~/.claude/skills/`                    | `~/.agents/skills/`（一部を除く）            | Codex と同じ                        |
+| `agents/`                              | subagent の定義             | `~/.claude/agents/`                    | `~/.codex/agents/`（一部を除く）             | —                                   |
+| `hooks/`                               | フックのスクリプト          | `~/.claude/hooks/`                     | `~/.codex/hooks.json` から呼ぶ（一部を除く） | —                                   |
+| `settings.json`                        | 権限・フックの登録など      | `~/.claude/settings.json` に重ねる     | —                                            | —                                   |
+| `ccstatusline.json`                    | ステータス行の設定          | `~/.config/ccstatusline/settings.json` | —                                            | —                                   |
+| `skills/file-removal/scripts/evacuate` | `rm` の代わりの退避コマンド | `~/.local/bin/evacuate`                | 同じ                                         | 同じ                                |
 
 配置の処理は `ansible/roles/` にある。何を除くかと理由は、[Codex](docs/codex.md) と [Antigravity](docs/antigravity.md) の説明にある。
 

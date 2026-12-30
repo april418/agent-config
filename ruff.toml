@@ -1,7 +1,7 @@
 # evacuate は拡張子が無いので名指しする。既定の対象にある Markdown は prettier に任せる。
 include = [
   "*.py",
-  "bin/evacuate",
+  "skills/file-removal/scripts/evacuate",
 ]
 line-length = 120
 # フックは PATH の python3 で動き、macOS では 3.9 が当たる。3.10 以降でしか動かない書き方を勧めさせない。

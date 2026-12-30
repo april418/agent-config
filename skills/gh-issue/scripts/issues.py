@@ -3,15 +3,20 @@
 GitHub には書き込まない。終了コードは 0 = 読めた、1 = gh の呼び出しか作業中のリポジトリの解決に失敗した、
 2 = 引数の誤り。失敗の理由は標準エラーに出す。書き込み先（tracker）だけが読めないときは、理由を
 tracker_error に入れて作業中のリポジトリの分を出し、0 で終わる。
+
+GitHub の中継が GraphQL を拒否する環境（Claude Code のクラウドのセッション）では、REST で読んで同じ形に組み立てる。
+REST には Issue に紐付いたブランチを読む口が無いので、そのとき linked_branches は常に空になる。
 """
 
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import json
 import re
 import subprocess
 import sys
+import urllib.parse
 
 DOING_LABEL = "agent:doing"
 SKIP_LABEL = "agent:skip"
@@ -38,6 +43,10 @@ VISIBILITY_RANK = {"PRIVATE": 0, "INTERNAL": 1, "PUBLIC": 2}
 BODY_LIMIT = 6000
 COMMENT_LIMIT = 1500
 GH_TIMEOUT_SECONDS = 60
+# クラウドのセッションの中継が、GraphQL を使う呼び出しに返す文面。
+GRAPHQL_REFUSED = "GraphQL is not available"
+REST_PAGE = 100
+REST_WORKERS = 8
 
 PR_FIELDS = "number state author { __typename } authorAssociation repository { nameWithOwner }"
 COMMENT_FIELDS = "author { __typename login } authorAssociation createdAt body"
@@ -96,6 +105,10 @@ class GhError(Exception):
     pass
 
 
+class GraphqlRefused(GhError):
+    pass
+
+
 def run(args: list[str], stdin: str | None = None) -> subprocess.CompletedProcess:
     try:
         return subprocess.run(
@@ -111,11 +124,135 @@ def graphql(query: str, variables: dict) -> dict:
     # 変数は -f で渡すと配列と null を表せないので、要求の本体ごと標準入力から渡す。
     proc = run(["gh", "api", "graphql", "--input", "-"], json.dumps({"query": query, "variables": variables}))
     if proc.returncode != 0:
+        if GRAPHQL_REFUSED in proc.stderr + proc.stdout:
+            raise GraphqlRefused("GraphQL が拒否された")
         raise GhError(f"gh api graphql が exit {proc.returncode}: {proc.stderr.strip() or proc.stdout.strip()}")
     payload = json.loads(proc.stdout)
     if payload.get("errors"):
         raise GhError("GraphQL のエラー: " + "; ".join(e.get("message", "") for e in payload["errors"]))
     return payload["data"]
+
+
+def rest(path: str):
+    proc = run(["gh", "api", path])
+    if proc.returncode != 0:
+        raise GhError(f"gh api {path} が exit {proc.returncode}: {proc.stderr.strip() or proc.stdout.strip()}")
+    return json.loads(proc.stdout)
+
+
+def rest_pages(path: str, first: int = 1) -> list[dict]:
+    items: list[dict] = []
+    sep = "&" if "?" in path else "?"
+    page = first
+    while True:
+        batch = rest(f"{path}{sep}per_page={REST_PAGE}&page={page}")
+        items += batch
+        if len(batch) < REST_PAGE:
+            return items
+        page += 1
+
+
+def rest_repo_of(item: dict) -> str:
+    return "/".join((item.get("repository_url") or "").split("/")[-2:])
+
+
+def rest_author(item: dict) -> dict:
+    user = item.get("user") or {}
+    author = {"__typename": user.get("type"), "login": user.get("login")}
+    return {"author": author, "authorAssociation": item.get("author_association")}
+
+
+def rest_closes(pr: dict, repo: str, number: int) -> bool:
+    """PR の本文に、この Issue を閉じるキーワードがあるか。REST は閉じる関係そのものを返さない。"""
+    target = rf"(?:{re.escape(repo)}#|https://github\.com/{re.escape(repo)}/issues/)"
+    if rest_repo_of(pr).lower() == repo.lower():
+        target = rf"(?:{target}|#)"
+    pattern = rf"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+{target}{number}\b"
+    return re.search(pattern, pr.get("body") or "", re.IGNORECASE) is not None
+
+
+def rest_node(item: dict, repo: str, comment_count: int) -> dict:
+    """REST の Issue から、GraphQL の ISSUE_FIELDS と同じ形のノードを組み立てる。"""
+    number = item["number"]
+    base = f"repos/{repo}/issues/{number}"
+    closing, referencing, unlabeled = [], [], []
+    for event in rest_pages(f"{base}/timeline"):
+        if event.get("event") == "unlabeled":
+            unlabeled.append({"createdAt": event.get("created_at"), "label": event.get("label")})
+        source = (event.get("source") or {}).get("issue") or {}
+        if event.get("event") != "cross-referenced" or not source.get("pull_request"):
+            continue
+        pr = {
+            "number": source.get("number"),
+            "state": (source.get("state") or "").upper(),
+            "repository": {"nameWithOwner": rest_repo_of(source)},
+            **rest_author(source),
+        }
+        referencing.append({"source": {"__typename": "PullRequest", **pr}})
+        if rest_closes(source, repo, number):
+            closing.append(pr)
+
+    total = item.get("comments") or 0
+    comments = []
+    if total:
+        first = max(total - comment_count, 0) // REST_PAGE + 1
+        comments = rest_pages(f"{base}/comments", first)[-comment_count:]
+    blocked_by = []
+    # 先が 1 件も開いていなければ読まない。項目が無い応答では、無いと決めつけずに読む。
+    if (item.get("issue_dependencies_summary") or {}).get("blocked_by") != 0:
+        blocked_by = rest_pages(f"{base}/dependencies/blocked_by")
+    parent = item.get("parent_issue_url")
+    return {
+        "number": number,
+        "title": item.get("title"),
+        "state": (item.get("state") or "").upper(),
+        "stateReason": (item.get("state_reason") or "").upper() or None,
+        "body": item.get("body"),
+        "createdAt": item.get("created_at"),
+        "updatedAt": item.get("updated_at"),
+        **rest_author(item),
+        "labels": {"nodes": item.get("labels")},
+        "closedByPullRequestsReferences": {"nodes": closing},
+        "timelineItems": {"nodes": referencing},
+        "unlabeled": {"nodes": unlabeled},
+        "blockedBy": {
+            "nodes": [
+                {
+                    "number": b.get("number"),
+                    "state": (b.get("state") or "").upper(),
+                    "repository": {"nameWithOwner": rest_repo_of(b)},
+                }
+                for b in blocked_by
+            ]
+        },
+        "parent": {"number": int(parent.rsplit("/", 1)[1])} if parent else None,
+        "subIssuesSummary": item.get("sub_issues_summary"),
+        "comments": {
+            "totalCount": total,
+            "nodes": [{**rest_author(c), "createdAt": c.get("created_at"), "body": c.get("body")} for c in comments],
+        },
+    }
+
+
+def rest_repo(repo: str, labels: list[str]) -> dict:
+    data = rest(f"repos/{repo}")
+    existing = {label.get("name") for label in rest_pages(f"repos/{repo}/labels")}
+    return {
+        "nameWithOwner": data["full_name"],
+        "visibility": data["visibility"].upper(),
+        "defaultBranchRef": {"name": data.get("default_branch")},
+        **{f"l{i}": {"name": label} if label in existing else None for i, label in enumerate(labels)},
+    }
+
+
+def rest_issues(repo: str, limit: int, labels: list[str] | None) -> dict:
+    path = f"repos/{repo}/issues?state=open&sort=updated&direction=desc"
+    if labels:
+        path += "&labels=" + urllib.parse.quote(",".join(labels), safe="")
+    # この API は PR も Issue として返す。
+    items = [i for i in rest_pages(path) if not i.get("pull_request")]
+    with concurrent.futures.ThreadPoolExecutor(REST_WORKERS) as pool:
+        return {"totalCount": len(items), "nodes": list(pool.map(lambda i: rest_node(i, repo, 20), items[:limit]))}
 
 
 def split_repo(repo: str) -> tuple[str, str]:
@@ -152,7 +289,10 @@ def describe_repo(repo: str, labels: list[str]) -> dict:
         f"nameWithOwner visibility defaultBranchRef {{ name }} {aliases} }} }}"
     )
     variables = {"owner": owner, "name": name, **{f"l{i}": label for i, label in enumerate(labels)}}
-    data = graphql(query, variables)["repository"]
+    try:
+        data = graphql(query, variables)["repository"]
+    except GraphqlRefused:
+        data = rest_repo(repo, labels)
     if data is None:
         raise GhError(f"{repo} が見つからないか、読めない")
     return {
@@ -165,6 +305,12 @@ def describe_repo(repo: str, labels: list[str]) -> dict:
 
 def work_repo_name() -> str:
     proc = run(["gh", "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"])
+    if proc.returncode != 0 and GRAPHQL_REFUSED in proc.stderr:
+        remote = run(["git", "remote", "get-url", "origin"])
+        found = re.search(r"[/:]([^/:]+/[^/]+?)(?:\.git)?/?$", remote.stdout.strip())
+        if remote.returncode != 0 or not found:
+            raise GhError("作業中のリポジトリを origin の URL から解決できない。--repo で指定する")
+        return found.group(1)
     if proc.returncode != 0:
         raise GhError(f"作業中のリポジトリを gh repo view で解決できない: {proc.stderr.strip()}")
     return proc.stdout.strip()
@@ -358,8 +504,11 @@ def clip(text: str | None, limit: int) -> tuple[str, bool]:
 
 def read_backlog(repo: str, limit: int, labels: list[str] | None) -> tuple[list[dict], int]:
     owner, name = split_repo(repo)
-    data = graphql(BACKLOG_QUERY, {"owner": owner, "name": name, "first": limit, "labels": labels})
-    issues = (data.get("repository") or {}).get("issues")
+    try:
+        data = graphql(BACKLOG_QUERY, {"owner": owner, "name": name, "first": limit, "labels": labels})
+        issues = (data.get("repository") or {}).get("issues")
+    except GraphqlRefused:
+        issues = rest_issues(repo, limit, labels)
     if issues is None:
         raise GhError(f"{repo} の Issue を読めない")
     return [signals(n, repo) for n in nodes(issues)], issues.get("totalCount", 0)
@@ -398,8 +547,12 @@ def cmd_backlog(args: argparse.Namespace) -> dict:
 def cmd_view(args: argparse.Namespace) -> dict:
     repo = args.repo or work_repo_name()
     owner, name = split_repo(repo)
-    data = graphql(VIEW_QUERY, {"owner": owner, "name": name, "number": args.number, "comments": args.comments})
-    node = (data.get("repository") or {}).get("issue")
+    try:
+        data = graphql(VIEW_QUERY, {"owner": owner, "name": name, "number": args.number, "comments": args.comments})
+        node = (data.get("repository") or {}).get("issue")
+    except GraphqlRefused:
+        item = rest(f"repos/{repo}/issues/{args.number}")
+        node = None if item.get("pull_request") else rest_node(item, repo, args.comments)
     if node is None:
         raise GhError(f"{repo}#{args.number} が見つからないか、読めない")
     result = signals(node, repo)

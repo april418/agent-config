@@ -105,7 +105,7 @@
 
 - name: Copy evacuate
   ansible.builtin.copy:
-    src: "{{ claude_agents_dir }}/bin/evacuate"
+    src: "{{ claude_agents_dir }}/skills/file-removal/scripts/evacuate"
     # 権限設定の Bash(evacuate:*) はコマンド名で当たるので、PATH にある ~/.local/bin に置く。
     dest: "{{ ansible_facts['env'].HOME }}/.local/bin/evacuate"
     mode: "0755"

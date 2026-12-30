@@ -5,6 +5,9 @@ description: Conventional Commits 仕様に従い、詳細で構造化された�
 
 # 概要
 
+クラウドのセッション（環境変数 `CLAUDE_CODE_REMOTE` が `true`）では、先に [cloud.md](../git-workflow/cloud.md) を読み、食い違うところはそちらに従う。
+端末では読まない。
+
 - このスキルはコミットの作成だけを行う。push は git-push skill が行う（git-workflow のルール 5）。
 
 **現在の状態:**

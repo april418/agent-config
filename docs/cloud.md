@@ -21,18 +21,21 @@ claude.ai のプロジェクトのスレッドや Claude Code のクラウドの
 
 渡す skill は `marketplace.json` の `skills` に並べる。並べた skill だけが読み込まれる。次のものは渡さない。
 
-| skill                                                                       | 渡さない理由                                                                                                                                                        |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `git-workflow` `git-branch` `git-commit` `git-push` `git-pr` `git-recovery` | 互いを参照する 1 組で、linked worktree・`feature/` のブランチ名・`gh pr` を前提にする。クラウドでは、clone した場所で決められたブランチを使い、`gh pr` は拒否される |
-| `gh-issue`                                                                  | スクリプトが使う GraphQL を、クラウドの GitHub の中継が拒否する                                                                                                     |
-| `orchestrate`                                                               | 上の skill と、端末に置くフックを前提にする                                                                                                                         |
-| `file-removal` `rule-inventory` `token-usage`                               | `evacuate` や、端末にたまるメモリと会話記録を扱う                                                                                                                   |
+| skill                                         | 渡さない理由                                      |
+| --------------------------------------------- | ------------------------------------------------- |
+| `file-removal` `rule-inventory` `token-usage` | `evacuate` や、端末にたまるメモリと会話記録を扱う |
 
-共通の指示（`global/AGENTS.md`）・規則・フック・キャラクターは渡らない。skill の本文が「グローバル指示」を指す箇所は、クラウドでは
-参照先が無い。
+`git-*`・`gh-issue`・`orchestrate` は、端末の置き場所やフック、`gh` の GraphQL を前提に書いてある。クラウドでの違いは
+`skills/git-workflow/cloud.md` にまとめてあり、各 skill の冒頭が、環境変数 `CLAUDE_CODE_REMOTE` が `true` のときだけ読ませる。
+これらの手順を変えたら、cloud.md の読み替えも直す。
+
+共通の指示（`global/AGENTS.md`）・規則・フック・キャラクターは、自動では読み込まれない。プラグインはリポジトリ全体を持つので、
+cloud.md が、skill の挙げた節だけをファイルから読ませる。
 
 subagent（`agents/`）も渡さない。`plugin.json` の `agents` を空の並びにして止めていて、このキーを消すと `agents/` の全部が渡る。
 `skills` は `plugin.json` に移さず `marketplace.json` に置く。`plugin.json` に書くと `skills/` の全部が読み込まれる。
+
+最上位に `bin/` を置かない。claude.ai は `bin/` のあるプラグインを受け付けない（`claude plugin validate` が知らせる）。
 
 `marketplace.json` にも `plugin.json` にも `version` は書かない。書くと、その値を変えるまで更新が届かない。
 

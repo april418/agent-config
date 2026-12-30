@@ -23,6 +23,10 @@ class MarketplaceTest(unittest.TestCase):
         self.assertEqual(MANIFEST["agents"], [])
         self.assertNotIn("skills", MANIFEST)
 
+    def test_no_bin_directory(self):
+        """claude.ai は bin/ のあるプラグインを受け付けない。"""
+        self.assertFalse((ROOT / "bin").exists())
+
     def test_every_skill_is_listed_or_explained(self):
         """足した skill を、渡すかどうか決めないままにしない。"""
         rows = re.findall(r"^\| (`.+?) +\|", (ROOT / "docs/cloud.md").read_text(encoding="utf-8"), re.MULTILINE)
