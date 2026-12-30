@@ -32,7 +32,10 @@ claude.ai のプロジェクトのスレッドや Claude Code のクラウドの
 共通の指示（`global/AGENTS.md`）・規則・フック・キャラクターは、自動では読み込まれない。プラグインはリポジトリ全体を持つので、
 cloud.md が、skill の挙げた節だけをファイルから読ませる。
 
-subagent（`agents/`）も渡さない。`plugin.json` の `agents` を空の並びにして止めていて、このキーを消すと `agents/` の全部が渡る。
+subagent（`agents/`）は渡すつもりが無く、`plugin.json` の `agents` を空の並びにしている。`claude plugin install` で入れると
+これで外れるが、claude.ai から届いたプラグインでは効かず、プロジェクトのチャットで 3 個とも読み込まれた。確実に外すには
+`agents/` を最上位から動かす必要があり、端末への配置に影響するので、そのままにしている。
+
 `skills` は `plugin.json` に移さず `marketplace.json` に置く。`plugin.json` に書くと `skills/` の全部が読み込まれる。
 
 最上位に `bin/` を置かない。claude.ai は `bin/` のあるプラグインを受け付けない（`claude plugin validate` が知らせる）。
