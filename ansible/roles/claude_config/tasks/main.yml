@@ -202,7 +202,7 @@
     msg:
       "frontend-design@dotfiles is at {{ claude_frontend_design_installed | join(', ') }}, \
       not the pinned {{ claude_frontend_design_source.sha }}. Run claude plugin update frontend-design@dotfiles; \
-      if it says already at the latest version, uninstall and install it (see Claude Code plugins in the README)"
+      if it says already at the latest version, uninstall and install it (see docs/plugins.md in agent-config)"
   vars:
     claude_frontend_design_installed: "{{ (claude_installed_plugins.content | b64decode | from_json).get('plugins', {}).get('frontend-design@dotfiles', []) | map(attribute='gitCommitSha', default='') | list }}"
   # plugin.json の version が同じままだと、SHA を上げても update は入れ直さず、古いまま黙って残る。
