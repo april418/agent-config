@@ -1,12 +1,12 @@
 ---
-# 一覧に claude ロールが登録しない名前があるときなど。止めると後のロールと適用の記録まで飛ぶ。
+# 一覧に claude_config ロールが登録しない名前があるときなど。止めると後のロールと適用の記録まで飛ぶ。
 - name: Debug shared hook is not registered for Claude Code
   ansible.builtin.debug:
-    msg: "{{ item }} is not in the hooks of agents/settings.json; not registered in Codex. Align codex_shared_hooks with the claude role hooks"
+    msg: "{{ item }} is not in the hooks of settings.json; not registered in Codex. Align codex_shared_hooks with the claude_config role hooks"
   loop: "{{ codex_shared_hooks | difference(codex_claude_hook_names) }}"
 
 # codex_home は instructions.yml が先に作る。
-# コマンドは claude ロールが置いた ~/.claude/hooks/ のスクリプトを指すので、スクリプトの更新は Codex にも届く。
+# コマンドは claude_config ロールが置いた ~/.claude/hooks/ のスクリプトを指すので、スクリプトの更新は Codex にも届く。
 # Codex の Settings → Import は hooks.json があれば書かないので、取り込みの古い写しに戻されることもない。
 - name: Install hooks for Codex and ChatGPT desktop
   ansible.builtin.template:

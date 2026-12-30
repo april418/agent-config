@@ -1,8 +1,8 @@
 ---
-# ansible/character.yml（dotfiles character set）もこのファイルを流す。
+# ansible/character.yml（dotfiles character set が使う）もこのファイルを流す。
 - name: Select the shared character for Antigravity
   ansible.builtin.include_role:
-    name: claude
+    name: "{{ role_path }}/../claude_config"
     tasks_from: select
   when: claude_character_selected is not defined
 

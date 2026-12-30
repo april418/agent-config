@@ -1,0 +1,14 @@
+---
+# すべてを配置する。dotfiles-v2 の agents ロールが取り込む。
+- name: Deploy to Claude Code
+  ansible.builtin.include_role:
+    name: "{{ agent_config_dir }}/ansible/roles/claude_config"
+
+# claude_config が置いた skill とフックを指すので、その後に流す。
+- name: Deploy to Codex
+  ansible.builtin.include_role:
+    name: "{{ agent_config_dir }}/ansible/roles/codex_config"
+
+- name: Deploy to Antigravity CLI
+  ansible.builtin.include_role:
+    name: "{{ agent_config_dir }}/ansible/roles/antigravity_config"

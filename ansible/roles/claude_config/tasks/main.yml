@@ -1,27 +1,4 @@
 ---
-- name: Check if Claude CLI is already installed
-  ansible.builtin.stat:
-    path: "{{ ansible_facts['env'].HOME }}/.local/bin/claude"
-  register: claude_cli_bin
-
-- name: Download Claude CLI install script
-  ansible.builtin.get_url:
-    url: https://claude.ai/install.sh
-    dest: /tmp/claude_install.sh
-    mode: "0755"
-  when: not claude_cli_bin.stat.exists and ansible_facts['os_family'] != 'Windows'
-
-- name: Install Claude CLI
-  ansible.builtin.command:
-    cmd: bash /tmp/claude_install.sh
-  when: not claude_cli_bin.stat.exists and ansible_facts['os_family'] != 'Windows'
-  changed_when: true
-
-- name: Debug Claude CLI already installed
-  ansible.builtin.debug:
-    msg: "Claude CLI is already installed at {{ ansible_facts['env'].HOME }}/.local/bin/claude"
-  when: claude_cli_bin.stat.exists
-
 - name: Ensure .claude directory exists
   ansible.builtin.file:
     path: "{{ ansible_facts['env'].HOME }}/.claude"
@@ -30,7 +7,7 @@
 
 - name: Copy AGENTS.md as CLAUDE.md
   ansible.builtin.copy:
-    src: "{{ claude_agents_dir }}/AGENTS.md"
+    src: "{{ claude_agents_dir }}/global/AGENTS.md"
     # Claude Code がユーザー全体の指示として読むのは ~/.claude/CLAUDE.md だけで、
     # AGENTS.md はプロジェクト単位でしか読まない。~/.claude/AGENTS.md に置くと
     # CLAUDE.md のあるリポジトリでは読まれない。
@@ -42,7 +19,7 @@
 
 - name: Copy rules
   ansible.builtin.copy:
-    # character.md は上のタスクが書くので、agents/rules/ には同じ名前を置かない。
+    # character.md は上のタスクが書くので、rules/ には同じ名前を置かない。
     src: "{{ claude_agents_dir }}/rules/"
     dest: "{{ ansible_facts['env'].HOME }}/.claude/rules/"
     mode: "0644"
@@ -133,11 +110,50 @@
     dest: "{{ ansible_facts['env'].HOME }}/.local/bin/evacuate"
     mode: "0755"
 
-- name: Copy skills
-  ansible.builtin.copy:
-    src: "{{ claude_agents_dir }}/skills/"
-    dest: "{{ ansible_facts['env'].HOME }}/.claude/skills/"
-    mode: "0644"
+- name: Ensure skills directory exists
+  ansible.builtin.file:
+    path: "{{ ansible_facts['env'].HOME }}/.claude/skills"
+    state: directory
+    mode: "0755"
+
+- name: Find skills
+  ansible.builtin.find:
+    paths: "{{ claude_agents_dir }}/skills"
+    file_type: directory
+  register: claude_skill_sources
+
+- name: Check existing skills
+  ansible.builtin.stat:
+    path: "{{ ansible_facts['env'].HOME }}/.claude/skills/{{ item }}"
+  loop: "{{ claude_skill_sources.files | map(attribute='path') | map('basename') | sort }}"
+  register: claude_skill_targets
+
+# 前はコピーを置いていた。手で直した分が残っていても戻せるよう、消さずに退避する。
+- name: Evacuate skills that are not links
+  ansible.builtin.command:
+    argv: "{{ [ansible_facts['env'].HOME + '/.local/bin/evacuate', '-n', 'agent-config-skills'] + claude_skill_copies }}"
+  vars:
+    claude_skill_copies: "{{ claude_skill_targets.results | selectattr('stat.exists') | rejectattr('stat.islnk') | map(attribute='stat.path') | list }}"
+  register: claude_skill_evacuated
+  when: claude_skill_copies | length > 0
+  changed_when: true
+
+- name: Report the evacuated skills
+  ansible.builtin.debug:
+    msg: "{{ claude_skill_evacuated.stdout_lines }}"
+  when: claude_skill_evacuated.stdout_lines | default([]) | length > 0
+
+# コピーせずリンクにするので、このリポジトリを pull した時点で新しい skill になり、消したファイルも配置先に残らない。
+- name: Link skills
+  ansible.builtin.file:
+    src: "{{ claude_agents_dir | realpath }}/skills/{{ item.item }}"
+    dest: "{{ ansible_facts['env'].HOME }}/.claude/skills/{{ item.item }}"
+    state: link
+  loop: "{{ claude_skill_targets.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  # check mode では上の退避が動かず、コピーが残っている。
+  when: not ansible_check_mode or not item.stat.exists or item.stat.islnk
 
 - name: Copy agents
   ansible.builtin.copy:

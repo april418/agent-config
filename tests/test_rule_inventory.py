@@ -16,7 +16,7 @@ import time
 import unittest
 from pathlib import Path
 
-FILES = Path(__file__).resolve().parents[1] / "agents"
+FILES = Path(__file__).resolve().parents[1]
 INVENTORY_PY = FILES / "skills/rule-inventory/scripts/inventory.py"
 NOTICE_PY = FILES / "hooks/rule-inventory-notice.py"
 TODAY = datetime.date(2026, 12, 16)

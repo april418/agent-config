@@ -1,4 +1,18 @@
 ---
+# タグだけを浅く clone すると refs/remotes/origin/HEAD が無く、ansible-core 2.22.1 の git モジュールは
+# 2 回目から、それを読めずに落ちる。指す先のブランチは無くてよい。
+- name: Check existing yomiyasu clone
+  ansible.builtin.stat:
+    path: "{{ codex_yomiyasu_dir }}/.git"
+  register: codex_yomiyasu_clone
+
+- name: Give the yomiyasu clone a remote HEAD
+  ansible.builtin.command:
+    cmd: git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+    chdir: "{{ codex_yomiyasu_dir }}"
+    creates: "{{ codex_yomiyasu_dir }}/.git/refs/remotes/origin/HEAD"
+  when: codex_yomiyasu_clone.stat.exists
+
 - name: Fetch yomiyasu
   ansible.builtin.git:
     repo: https://github.com/nanaism/yomiyasu.git
@@ -46,7 +60,7 @@
     dest: "{{ codex_frontend_design_dir }}/SKILL.md"
     mode: "0644"
   # check モードでは上のタスクが dest のディレクトリを作らず、空の HOME では落ちる。HEAD だけの比較は
-  # 更新の有無も表さないので飛ばす（claude ロールの Download external skills と同じ）。
+  # 更新の有無も表さないので飛ばす（claude_config ロールの Download external skills と同じ）。
   when: not ansible_check_mode
 
 - name: Check existing shared skills in user skills
@@ -71,17 +85,17 @@
     label: "{{ item.item }}"
   when: item.stat.exists and not item.stat.islnk
 
-# 一覧に claude ロールが置かない名前があるときなど。止めると後のロールと適用の記録まで飛ぶ。
-# check mode では claude ロールもこのロールもリンク元を作らないので、無くても知らせない。
+# 一覧に claude_config ロールが置かない名前があるときなど。止めると後のロールと適用の記録まで飛ぶ。
+# check mode では claude_config ロールもこのロールもリンク元を作らないので、無くても知らせない。
 - name: Debug shared skill source is missing
   ansible.builtin.debug:
-    msg: "{{ codex_shared_skill_paths[item.item] }} not found; {{ item.item }} not installed. Align codex_shared_skills with the claude role skills"
+    msg: "{{ codex_shared_skill_paths[item.item] }} not found; {{ item.item }} not installed. Align codex_shared_skills with the claude_config role skills"
   loop: "{{ codex_shared_skill_source_stats.results }}"
   loop_control:
     label: "{{ item.item }}"
   when: not ansible_check_mode and not item.stat.exists
 
-# コピーせずリンクにするので、claude ロールが skill を更新すると Codex にも同じバージョンが見える。
+# コピーせずリンクにするので、claude_config ロールが skill を更新すると Codex にも同じバージョンが見える。
 # Codex の取り込みは同じ名前があれば写さないので、リンクを古い写しで上書きされることもない。
 - name: Link shared skills into user skills
   ansible.builtin.file:

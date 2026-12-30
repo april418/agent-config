@@ -23,7 +23,7 @@
   Codex で信頼するまで動かない。判断ログの自動復元を仮定しない。
 - `evacuate` が無い環境では削除を別コマンドで代行せず、復元可能な退避方法を先に決める。
 
-{{ lookup('ansible.builtin.file', codex_agents_dir + '/AGENTS.md') }}
+{{ lookup('ansible.builtin.file', codex_agents_dir + '/global/AGENTS.md') }}
 
 {% for rule in query('ansible.builtin.fileglob', codex_agents_dir + '/rules/*.md') | sort %}
 ---

@@ -8,10 +8,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ROLES = ROOT / "ansible/roles"
-AGENTS_DIR = ROOT / "agents"
-TEMPLATES = ROLES / "antigravity/templates"
-VARS = (ROLES / "antigravity/vars/main.yml").read_text(encoding="utf-8")
-AGENTS = (AGENTS_DIR / "AGENTS.md").read_text(encoding="utf-8")
+AGENTS_DIR = ROOT
+TEMPLATES = ROLES / "antigravity_config/templates"
+VARS = (ROLES / "antigravity_config/vars/main.yml").read_text(encoding="utf-8")
+AGENTS = (AGENTS_DIR / "global/AGENTS.md").read_text(encoding="utf-8")
 CHARACTERS = sorted(path.stem for path in (AGENTS_DIR / "characters").glob("*.md"))
 # https://antigravity.google/docs/rules の「Size limits and token budgets」
 RULES_BUDGET_TOKENS = 20000

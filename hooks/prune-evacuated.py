@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """~/.local/state/evacuated/ から、退避して 14 日を過ぎたものを消す（SessionStart の startup で動かす）。
 
-グローバル指示（agents/AGENTS.md の「ファイルを取り除くとき」）は rm を禁じ、取り除くものを evacuate（agents/bin/evacuate）でここへ移させる。
+グローバル指示（global/AGENTS.md の「ファイルを取り除くとき」）は rm を禁じ、取り除くものを evacuate（bin/evacuate）でここへ移させる。
 ここは OS が掃除しないので、消す仕組みが無いと溜まり続ける。
 """
 
@@ -14,9 +14,9 @@ import shlex
 import shutil
 import time
 
-# agents/AGENTS.md の「ファイルを取り除くとき」に書いた日数と、agents/bin/evacuate の RETENTION_DAYS に揃える。
+# global/AGENTS.md の「ファイルを取り除くとき」に書いた日数と、bin/evacuate の RETENTION_DAYS に揃える。
 RETENTION_DAYS = 14
-# agents/bin/evacuate の ROOT と揃える。
+# bin/evacuate の ROOT と揃える。
 ROOT = pathlib.Path.home() / ".local" / "state" / "evacuated"
 # evacuate が作る <YYYYMMDD>-<作業名> だけを対象にする。ほかの名前は人が置いたものとして触らない。
 NAME = re.compile(r"^(\d{8})-")
