@@ -51,3 +51,6 @@ claude_plugin_settings:
   enabledPlugins:
     yomiyasu@yomiyasu: true
     frontend-design@dotfiles: true
+    # claude.ai で有効にした自作のプラグイン（docs/cloud.md）は端末にも降りてくる。端末には ~/.claude/skills のリンクで
+    # 同じ skill があり、説明が二重に読み込まれるので外す。
+    agent-config@synced: false

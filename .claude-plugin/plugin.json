@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "agent-config",
+  "description": "記事・図・スライド・UI の点検・レビューコメントなどの自作 skill",
+  "author": {
+    "name": "april418"
+  },
+  "agents": []
+}
