@@ -5,6 +5,9 @@ description: リモートへの push 前に品質チェック（build, lint, tes
 
 # 概要
 
+クラウドのセッション（環境変数 `CLAUDE_CODE_REMOTE` が `true`）では、先に [cloud.md](../git-workflow/cloud.md) を読み、食い違うところはそちらに従う。
+端末では読まない。
+
 - このスキルはリモートブランチへの push を行う。
 - push 前にプロジェクト固有の品質チェックを自動検出・実行する。
 - すべてのチェックに通過した場合のみ push を実行する。
