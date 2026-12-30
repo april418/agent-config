@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 import unittest
+import urllib.parse
 from pathlib import Path
 from unittest import mock
 
@@ -269,6 +270,170 @@ class IssuesTestCase(unittest.TestCase):
 
     def claims(self, comments, unlabeled_events=()):
         return self.view(issue(labels=["agent:doing"], comments=comments, unlabeled_events=unlabeled_events))
+
+
+class FakeRest:
+    """GraphQL を拒否し、GraphQL の形で足した Issue を REST の形で返す。"""
+
+    REFUSED = "gh: GitHub GraphQL is not available from Claude Code sessions; use the REST API (HTTP 403)"
+
+    def __init__(self, nodes, *, pull_numbers=()):
+        self.nodes = {n["number"]: n for n in nodes}
+        self.pull_numbers = pull_numbers
+        self.paths = []
+
+    def __call__(self, args, stdin=None):
+        if args[:3] in (["gh", "api", "graphql"], ["gh", "repo", "view"]):
+            return completed(args, 1, stderr=self.REFUSED)
+        if args[:3] == ["git", "remote", "get-url"]:
+            return completed(args, stdout=f"https://github.com/{WORK}.git\n")
+        if args[:2] == ["git", "config"]:
+            return completed(args, 1)
+        url = urllib.parse.urlsplit(args[2])
+        self.paths.append(url.path)
+        query = dict(urllib.parse.parse_qsl(url.query))
+        data = self.respond(url.path.removeprefix(f"repos/{WORK}"))
+        if data is None:
+            return completed(args, 1, stderr="gh: Not Found (HTTP 404)")
+        if isinstance(data, list):
+            size, page = int(query["per_page"]), int(query["page"])
+            data = data[(page - 1) * size : page * size]
+        return completed(args, stdout=json.dumps(data))
+
+    def respond(self, path):
+        if path == "":
+            return {"full_name": WORK, "visibility": "private", "default_branch": "master"}
+        if path == "/labels":
+            return [{"name": name} for name in ALL_LABELS]
+        if path == "/issues":
+            pulls = [{**self.item(issue(n)), "pull_request": {"url": "x"}} for n in self.pull_numbers]
+            return pulls + [self.item(n) for n in self.nodes.values() if n["state"] == "OPEN"]
+        _, _, number, *rest = path.split("/")
+        node = self.nodes.get(int(number))
+        if node is None:
+            return None
+        kind = "/".join(rest)
+        if kind == "":
+            return self.item(node)
+        if kind == "comments":
+            return [
+                {**self.author(c), "created_at": c["createdAt"], "body": c["body"]} for c in node["comments"]["nodes"]
+            ]
+        if kind == "dependencies/blocked_by":
+            return [
+                {"number": b["number"], "state": b["state"].lower(), "repository_url": self.url(b)}
+                for b in node["blockedBy"]["nodes"]
+            ]
+        if kind == "timeline":
+            closing = [self.reference(p, f"Closes #{number}") for p in node["closedByPullRequestsReferences"]["nodes"]]
+            others = [self.reference(e["source"], f"Refs #{number}") for e in node["timelineItems"]["nodes"]]
+            unlabeled = [
+                {"event": "unlabeled", "created_at": e["createdAt"], "label": e["label"]}
+                for e in node["unlabeled"]["nodes"]
+            ]
+            return closing + others + unlabeled
+        raise AssertionError(f"想定していない呼び出し: {path}")
+
+    @staticmethod
+    def url(node):
+        return "https://api.github.com/repos/" + node["repository"]["nameWithOwner"]
+
+    @staticmethod
+    def author(node):
+        author = node["author"]
+        return {
+            "user": {"type": author["__typename"], "login": author.get("login")},
+            "author_association": node["authorAssociation"],
+        }
+
+    def reference(self, node, body):
+        source = {
+            "number": node["number"],
+            "state": node["state"].lower(),
+            "repository_url": self.url(node),
+            "pull_request": {"url": "x"},
+            "body": body,
+            **self.author(node),
+        }
+        return {"event": "cross-referenced", "source": {"type": "issue", "issue": source}}
+
+    def item(self, node):
+        parent = node["parent"]
+        return {
+            "number": node["number"],
+            "title": node["title"],
+            "state": node["state"].lower(),
+            "state_reason": (node["stateReason"] or "").lower() or None,
+            "body": node["body"],
+            "created_at": node["createdAt"],
+            "updated_at": node["updatedAt"],
+            "labels": node["labels"]["nodes"],
+            "comments": node["comments"]["totalCount"],
+            "parent_issue_url": f"https://api.github.com/repos/{WORK}/issues/{parent['number']}" if parent else None,
+            "sub_issues_summary": node["subIssuesSummary"],
+            "issue_dependencies_summary": {"blocked_by": len(node["blockedBy"]["nodes"])},
+            **self.author(node),
+        }
+
+
+class RestFallbackTest(IssuesTestCase):
+    """GraphQL を拒否する環境でも、GraphQL で読んだときと同じ結果になる。"""
+
+    NODES = (
+        issue(1, labels=["priority:high"], sub_issues=(3, 3)),
+        issue(2, blocked_by=[blocker(1), blocker(9, state="CLOSED")]),
+        issue(3, association="NONE", author="stranger"),
+        issue(4, closing_prs=[pr(20)], referencing_prs=[pr(21), pr(22, state="CLOSED"), pr(23, association="NONE")]),
+        issue(
+            5,
+            labels=["agent:doing"],
+            unlabeled_events=[unlabeled(5)],
+            comments=[claim("feature/old", 1, "s1"), claim("feature/new", 10, "s2"), comment("雑談", 11)],
+        ),
+        issue(6, comments=[comment(f"{i} 件目", i % 60) for i in range(130)]),
+        {**issue(7, state="CLOSED"), "parent": {"number": 1}},
+    )
+
+    def both(self, *argv):
+        for node in self.NODES:
+            self.gh.add_issue(node)
+        expected = self.output(*argv)
+        fake = FakeRest(self.NODES, pull_numbers=(30, 31))
+        with mock.patch.object(issues, "run", fake):
+            return expected, self.output(*argv), fake
+
+    def test_view_matches_graphql(self):
+        for node in self.NODES:
+            with self.subTest(number=node["number"]):
+                expected, actual, _ = self.both("view", str(node["number"]), "--repo", WORK)
+                self.assertEqual(actual, expected)
+
+    def test_backlog_matches_graphql_without_pull_requests(self):
+        expected, actual, _ = self.both("backlog")
+        self.assertEqual(actual, expected)
+
+    def test_view_reads_only_the_last_comment_pages(self):
+        _, actual, fake = self.both("view", "6", "--repo", WORK, "--comments", "5")
+        self.assertEqual([c["body"] for c in actual["untrusted_comments"]], [f"{i} 件目" for i in range(125, 130)])
+        self.assertEqual(sum(path.endswith("/comments") for path in fake.paths), 1)
+
+    def test_missing_issue_is_an_error(self):
+        with mock.patch.object(issues, "run", FakeRest(())):
+            code, out, err = self.call("view", "99", "--repo", WORK)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("404", err)
+
+    def test_closing_keyword_must_name_this_issue(self):
+        source = {"repository_url": "https://api.github.com/repos/other/repo"}
+        for body, expected in (
+            ("Closes #4", False),
+            (f"fixes {WORK}#4", True),
+            (f"Resolved: https://github.com/{WORK}/issues/4", True),
+            (f"Closes {WORK}#44", False),
+            (f"Refs {WORK}#4", False),
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(issues.rest_closes({**source, "body": body}, WORK, 4), expected)
 
 
 class StatusTest(IssuesTestCase):
