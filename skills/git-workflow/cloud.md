@@ -22,7 +22,7 @@
 
 - グローバル指示は全部を読み込まない。skill が挙げた節だけを `grep -n '^##'` で探して読む。orchestrate を始めるときは
   「ユーザーに判断を委ねるとき」「曖昧な回答は承認ではない」「サブエージェント」を読む
-- `implementation-validator` は、general-purpose の subagent に上のファイルを読んでその手順に従うよう指示して代える
+- `implementation-validator` は、`agent-config:implementation-validator` があればそれを使う。無ければ、general-purpose の subagent に上のファイルを読んでその手順に従うよう指示して代える
 
 端末のフックは動かない。guard のフックが止めるはずの操作（担当の外への書き込み、ベースを書かないブランチの作成など）は、
 本文の規則を読んで自分で守る。

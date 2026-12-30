@@ -19,7 +19,7 @@ class MarketplaceTest(unittest.TestCase):
             self.assertTrue((ROOT / path / "SKILL.md").is_file(), path)
 
     def test_default_directories_are_not_scanned(self):
-        """この形を崩すと、agents/ や skills/ の全部がクラウドに渡る。"""
+        """この形を崩すと、claude plugin install で入れたときに agents/ や skills/ の全部が読み込まれる。"""
         self.assertEqual(MANIFEST["agents"], [])
         self.assertNotIn("skills", MANIFEST)
 
