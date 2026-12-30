@@ -406,6 +406,10 @@ class RestFallbackTest(IssuesTestCase):
         for node in self.NODES:
             with self.subTest(number=node["number"]):
                 expected, actual, _ = self.both("view", str(node["number"]), "--repo", WORK)
+                # Projects は REST では読めないので、比べない。
+                for result in (expected, actual):
+                    result.pop("projects", None)
+                    result.pop("projects_error", None)
                 self.assertEqual(actual, expected)
 
     def test_backlog_matches_graphql_without_pull_requests(self):
