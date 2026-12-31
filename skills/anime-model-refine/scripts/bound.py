@@ -81,7 +81,11 @@ same = (mf & mb[:, ::-1]).sum() / (
 ).sum()  # 真後ろの輪郭は真正面を裏返した形なので、中心が合っていれば 1 に近い
 print(
     f"モデルの正面と裏返した背面の重なり {same:.3f}"
-    + ("。0.98 に届かない。--front か --back の中心を直す" if same < 0.98 else "")
+    + (
+        "。0.98 に届かない。描いた範囲が zero と合っていない。compare.py --shots の範囲で描き直す（zero の無い図では、--front か --back の数を直す）"
+        if same < 0.98
+        else ""
+    )
 )
 low = np.minimum(count, 4 - count)
 got = np.sum([r != m for r, m in zip(ref, model)], 0, dtype=int)
