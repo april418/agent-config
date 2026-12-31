@@ -12,16 +12,19 @@ gate.json の "smooth" に書く。座標は設定画の画素で、x は左右�
                  "dirs": [0, 35, -35, 65, 90, 135, 180, "0:35"], "skip": [{"x": [-9, 9], "d": [490, 545], "y": [203, 226]}],
                  "limit": {"angle": 0.05, "step": 0.1}}]}
 
-- show は測る部品の名前（* が使える）。下の面だけでなく、その上に貼った表情の絵なども入れる。浮いた板の縁が段として出る
+- show は測る部品の名前（* が使える）。下の面だけでなく、その上に貼った表情の絵なども入れる。浮いた板の縁が段として出る。
+  手前と奥に重なって見える部品（腕と胴、あごと首など）は、境目も段に数える。別の項目に分けて測るか、境目を skip に入れる
 - "expr": "joy" のように書くと、その名前のシェイプキーを 1 にして測る。口を開けた表情は、絵の板と下の面が別々に動いて縁が浮くことがある
 - dirs は向き。正面が 0、キャラクターの左の真横が 90 で、見上げるときは "0:35"、見下ろすときは "0:-35" と書く。あごの裏は水平からは見えない
 - skip は、鼻や耳のように形がもともと急に曲がる所。箱の中の面は数えない
-- angle は、面の向きが半径 2.5px でならした向きから 3 度を超えて外れる面積の割合。折れ目と、細かい波で増える
+- angle は、面の向きが半径 2.5px でならした向きから 3 度を超えて外れる面積の割合。折れ目と、細かい波で増える。
+  陰影用に法線を書き換えた部品は、書き換えた法線で測る。その部品の波は step にだけ出る
 - step は、奥行きが半径 1.5px でならした面から 0.05px を超えて外れる面積の割合。段と、浮いた板の縁で増える
-- limit を超えると終了コードが 1 になる。どこまでなめらかなら足りるかは形によるので、直した後の値の 1.5〜2 倍に置く
+- limit を超えるか、数えた面が無い向きがあると、終了コードが 1 になる。どこまでなめらかなら足りるかは形によるので、直した後の値の 1.5〜2 倍に置く
 裏面を消した材質の面は、カメラを向いたものだけを見えるものとして扱う。
 
-出力の画像は、上から、面の陰影、向きの外れ（赤が 8 度以上）、奥行きの外れ（赤が 0.3px 以上）。白い所は数えていない。
+出力の画像は、上から、面の陰影、向きの外れ（赤が 8 度以上）、奥行きの外れ（赤が 0.3px 以上）。
+白い所は数えていない。面の無い所のほか、skip の箱の中、輪郭と箱の縁から 4px、カメラから見て約 70 度より寝た面も白くなる。縁の近くの段は、別の向きで測る。
 """
 
 import argparse
@@ -58,8 +61,25 @@ HEAT = (
 )
 
 
+def check(rows):
+    """書き間違えた項目があれば止める。そのままだと、測らないか、比べずに合格になる。"""
+    if not rows:
+        raise SystemExit("測る所が無い。gate.json の smooth を確かめる")
+    for c in rows:
+        odd = set(c) - {"name", "expr", "show", "at", "y", "width", "dirs", "skip", "limit"}
+        odd |= {k for box in c.get("skip", []) for k in box} - {"x", "d", "y"}
+        odd |= set(c.get("limit", {})) - {"angle", "step"}
+        if odd:
+            raise SystemExit(f"gate.json の smooth に、知らない項目がある: {'、'.join(sorted(odd))}")
+        if not c["dirs"]:
+            raise SystemExit(f"{c['name']} の dirs が空")
+
+
 def mesh(patterns, expr):
     """部品をまとめた頂点・面・角ごとの法線・面の法線と、裏面を消した面の印。"""
+    names = [o.name for o in bpy.data.objects if o.type == "MESH"]
+    if odd := [p for p in patterns if not any(fnmatch.fnmatchcase(n, p) for n in names)]:
+        raise SystemExit(f"部品が見つからない: {'、'.join(odd)}")
     verts, faces, corner, normal, cull = [], [], [], [], []
     keys = [k for o in bpy.data.objects if o.type == "MESH" and o.data.shape_keys for k in o.data.shape_keys.key_blocks]
     if expr and expr not in {k.name for k in keys}:
@@ -82,7 +102,7 @@ def mesh(patterns, expr):
             normal.append((turn @ p.normal).normalized())
             cull.append(one[min(p.material_index, len(one) - 1)])
     if not faces:
-        raise SystemExit(f"部品が見つからない: {patterns}")
+        raise SystemExit(f"部品に面が無い: {'、'.join(patterns)}")
     return verts, faces, corner, np.array(normal), np.array(cull)
 
 
@@ -156,6 +176,7 @@ def main():
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1 :])
     with open(a.gate, encoding="utf-8") as f:
         cfg = json.load(f)
+    check(cfg.get("smooth"))
     bad, sheets = False, []
     for c in cfg["smooth"]:
         parts, area, off, cells = mesh(c["show"], c.get("expr")), 0, np.zeros(2), []
@@ -177,9 +198,11 @@ def main():
             low = z - blur(z, w, RISE[0])
             rise = np.abs(low - blur(low, w, RISE[0]))  # 2 回引くと、面の曲がりは消えて、細かい凹凸だけが残る
             hit = np.array([(turn > TURN[1])[use].sum(), (rise > RISE[1])[use].sum()])
-            area, off = area + use.sum(), off + hit
+            area, off, blank = area + use.sum(), off + hit, not use.any()
+            bad |= blank
             print(
-                f"  {c['name']} {view!s:>6} 度  向き {hit[0] / max(use.sum(), 1):.3f}  段 {hit[1] / max(use.sum(), 1):.3f}"
+                f"  {c['name']} {view!s:>6} 度  向き {hit[0] / max(use.sum(), 1):.3f}  段 {hit[1] / max(use.sum(), 1):.3f}  数えた面積 {use.sum() / K**2:.0f}px²"
+                + ("  不合格 数えた面が無い。at・y・width・skip と、面の表裏を確かめる" if blank else "")
             )
             light = right * np.sin(0.5) - away * np.cos(0.5) + [0, 0, 0.9]
             light /= np.linalg.norm(light)
@@ -187,10 +210,12 @@ def main():
             cells.append(np.vstack([np.repeat(clay[..., None], 3, -1), heat(turn, 8, use), heat(rise, 0.3, use)]))
         share = off / max(area, 1)
         for k, v in zip(("angle", "step"), share, strict=True):
-            top = c.get("limit", {}).get(k, 1)
-            over = v > top
-            bad |= bool(over)
-            print(f"SMOOTH {c['name']} {k} {v:.3f}（上限 {top}）{'  ← 上限を超えた' if over else ''}")
+            top = c.get("limit", {}).get(k)
+            over = top is not None and v > top
+            bad |= over
+            print(
+                f"SMOOTH {c['name']} {k} {v:.3f}（{'上限なし' if top is None else f'上限 {top}'}）{' 不合格' if over else ''}"
+            )
         sheets.append(np.hstack(cells))
     if a.out:
         wide = max(s.shape[1] for s in sheets)
@@ -200,7 +225,7 @@ def main():
         im.filepath_raw, im.file_format = os.path.abspath(a.out), "PNG"
         im.save()
         print("SHEET", a.out)
-    sys.exit(bad)
+    sys.exit(int(bad))
 
 
 main()

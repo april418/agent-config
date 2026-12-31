@@ -201,10 +201,16 @@ def main():
     a = ap.parse_args()
     cfg, out = json.loads(Path(a.views).read_text()), Path(a.out)
     ob, colors = cfg["oblique"], cfg["colors"]
+    if odd := {k for q in ob["parts"].values() for k in q} - {"at", "roll", "drop", "colors", "limit"}:
+        raise SystemExit(f"views.json の oblique の部位に、知らない項目がある: {'、'.join(sorted(odd))}")
     mark(out / f"oblique_{p}{k}.png" for p in ob["parts"] for k in ("", "_lines"))
     fixed = a.pose or (out / "oblique.json" if a.keep else None)
     pose, low = json.loads(Path(fixed).read_text()) if fixed else {}, []
     figs = {f["name"]: (f, *figure(f)) for f in ob["figures"]}
+    if a.pose and (odd := [f"{p} の {n}" for p in ob["parts"] for n in figs if n not in pose.get(p, {})]):
+        raise SystemExit(
+            f"{a.pose} に向きが無い: {'、'.join(odd)}。--pose を付けずに流し、できた oblique.json を写し直す"
+        )
     dropped = {part["drop"] for part in ob["parts"].values() if part.get("drop")}
     for c, r in colors.items():  # 背中だけの飾りのように、斜めの図に写らない色もある
         if not any((color_mask(im, r) & mask).any() for _, im, mask, _ in figs.values()):
@@ -276,7 +282,7 @@ def main():
             thin.append(lines(ref, model))
         cv2.imwrite(str(out / f"oblique_{p}.png"), np.hstack(cols))
         cv2.imwrite(str(out / f"oblique_{p}_lines.png"), np.hstack(thin))
-        mean, least = np.mean([q["total"] for q in pose[p].values()]), part.get("limit")
+        mean, least = np.mean([pose[p][n]["total"] for n in figs]), part.get("limit")
         ng = fixed is not None and least is not None and not mean >= least
         low += [p] * ng
         print(f"{p} の平均 {mean:.4f}" + (f"（下限 {least}）" if least else "") + (" 不合格" if ng else ""))
