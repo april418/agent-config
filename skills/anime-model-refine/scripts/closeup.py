@@ -4,7 +4,7 @@
         --render "blender -b out/model.blend --python-exit-code 1 -P scripts/render.py --" --out hip.png [--color teal]
 
 3 つの図の点数に出ない崩れ（折れた線、段、すき間、二重に描いた模様）を探すのに使う。
-views.json の view には、カメラの方位角 az と、設定画で横の座標が 0 になる位置 zero を書いておく。
+views.json の view には、カメラの方位角 az と、モデルの座標 (0, 0) が来る設定画の位置 zero を書いておく。
 --at は部位の中心の (中心からの幅, 奥行き)。奥行きは、方位角 90 の図の x で書く。右を向いた図（方位角が負）では、反対側の同じ部位を写す。
 --color に views.json の色の名前を渡すと、斜めの図の横のずれを、その色の重心でそろえる。脚のようにポーズが違う部位で使う。
 """
@@ -19,7 +19,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from compare import color_mask, load
+from compare import color_mask, load, origin
 from oblique import matrix
 from pending import mark
 
@@ -45,7 +45,7 @@ def main():
     if not side:
         raise SystemExit("views.json に、方位角 az が 90 の図が無い。奥行きの基準に使う")
     # 斜めの図ごとの置き方は oblique.py が決めたもの。(縮尺, 横の 0 の位置, 縦の 0 の位置, 傾き)
-    shots = [(v["name"], v["az"], v["ref"], (0, 0), (1, v["zero"], 0)) for v in cfg["views"]]
+    shots = [(v["name"], v["az"], v["ref"], (0, 0), (1, *origin(v))) for v in cfg["views"]]
     shots += [
         (f["name"], pose[f["name"]]["az"], f["ref"], f["crop"][:2], pose[f["name"]]["place"])
         for f in cfg["oblique"]["figures"]
@@ -54,7 +54,7 @@ def main():
     args, mid = [], []
     for n, az, *_ in shots:
         t = math.radians(az)
-        c = wide * (-1 if az < 0 else 1) * math.cos(t) + (deep - side["zero"]) * math.sin(t)
+        c = wide * (-1 if az < 0 else 1) * math.cos(t) + (deep - origin(side)[0]) * math.sin(t)
         mid.append(c)
         args += [str(tmp / f"{n}.png"), *map(str, (az, c - half * 2, c + half * 2, y0, y1, s)), "neutral"]
     r = subprocess.run(shlex.split(a.render) + args, capture_output=True, text=True, check=False)
