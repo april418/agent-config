@@ -185,7 +185,7 @@ Linear の行では linear skill を Skill ツールで呼び、結んだ Issue 
 計画の問いと着手の確認の説明に、Linear の ID と Linear への書き込みも書く。「GitHub に書かない」「Issue に書かない」と
 言われたときは、結ぶ先が無いので Linear にも書かず、台帳だけで回す。
 
-ほかの行でも、Linear のコネクタがあれば、2. の問いを出す前に linear skill の「チケットの無い作業」に従い、起票の提案を同じ回の問いに
+ほかの行でも、Linear を読み書きするツールがあれば、2. の問いを出す前に linear skill の「チケットの無い作業」に従い、起票の提案を同じ回の問いに
 入れる。
 
 どの行でも、2. の提案（質問のコメント、分け方、クローズ）、ほかのセッションの着手の済ませ忘れと、閉じ損ねを
@@ -393,7 +393,7 @@ Issue にしてから、その親の sub-issue のうち `status` が `ready` �
   出どころ、ブランチ、PR、状態、状況のコメントの ID、入っている Project の number・owner・Status の選択肢と着手の前の
   Status（gh-issue の「Projects のステータス」）。作業の説明なら、親の Issue と、2. で分けた作業ごとの完了の条件・依存も書く（Issue を
   立てずに台帳だけで回すときは、番号の代わりに作業の名前で持つ）
-- Linear から始めたなら、チケットか Project ごとの URL、使うコネクタの接頭辞、結んだ Issue、最後に書き戻した時点（linear skill の
+- Linear から始めたなら、チケットか Project ごとの URL、使う MCP サーバーの登録名、結んだ Issue、最後に書き戻した時点（linear skill の
   「書き戻す」）
 - トラックの一覧: 名前、範囲（触るファイル）、依存、難易度、担当（実行役の subagent の ID と実際に渡したモデル。
   緊急でメインが進めたならメイン）、計画役の結果の要点、worktree のパス、ブランチと最後に push した SHA（GitHub への
