@@ -35,6 +35,7 @@ codex_shared_skills:
   - linear
   - orchestrate
   - package-manager
+  - regression-safe-migration
   - review-tone
   - slide-writing
   - subagent-brief
