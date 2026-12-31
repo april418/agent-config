@@ -13,7 +13,7 @@ dotfiles-v2 のプレイブックが `~/.agent-config` に clone して流す。
 | `hooks/` `skills/` `agents/` `rules/`                      | `~/.claude/` の同名ディレクトリ             |
 | `characters/<名前>.md`（`claude_character` で選んだ 1 つ） | `~/.claude/rules/character.md`              |
 | `settings.json`                                            | `~/.claude/settings.json`                   |
-| `bin/evacuate`                                             | `~/.local/bin/evacuate`                     |
+| `skills/file-removal/scripts/evacuate`                     | `~/.local/bin/evacuate`                     |
 | `ccstatusline.json`                                        | `~/.config/ccstatusline/settings.json`      |
 
 - `skills/` はリンクで配置し、`~/.agent-config` を pull した時点で効く。ほかは、プレイブックを流すまで配置先に
@@ -44,7 +44,9 @@ dotfiles-v2 のプレイブックが `~/.agent-config` に clone して流す。
   消したりしたら、Codex に見せるかを決めてこの一覧も直す。直さないと、足した skill が Codex に
   見えず、消した skill への切れたリンクが残る。手順は `docs/codex.md` にある
 - クラウドのセッションには、`.claude-plugin/marketplace.json` の `skills` に並べた skill だけが渡る。skill を足したり改名したり
-  消したりしたら、渡すかを決めてこの一覧も直す。端末のファイルやフックに頼る skill は並べない（`docs/cloud.md`）
+  消したりしたら、渡すかを決めてこの一覧も直す。端末のファイルやフックに頼る skill を並べるなら、クラウドでの
+  読み替えを `skills/git-workflow/cloud.md` に書く（`docs/cloud.md`）
+- 最上位に `bin/` を作らない。claude.ai は `bin/` のあるプラグインを受け付けず、クラウドに skill が届かなくなる
 - hook の登録（`settings.json` の `hooks`）のうち `ansible/roles/codex_config/vars/main.yml` の
   `codex_shared_hooks` に挙げたものは、codex_config ロールが `~/.codex/hooks.json` にも登録する。hook を足したり
   改名したりしたら、Codex に登録するかを決めてこの一覧も直す。直さないと、足した hook が Codex で走らない

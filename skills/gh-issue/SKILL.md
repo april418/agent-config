@@ -6,6 +6,9 @@ allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/issues.py:*)
 
 # gh-issue
 
+クラウドのセッション（環境変数 `CLAUDE_CODE_REMOTE` が `true`）では、先に [cloud.md](../git-workflow/cloud.md) を読み、食い違うところはそちらに従う。
+端末では読まない。
+
 Issue は、同じリポジトリで動く複数のセッションとエージェント（Claude Code と Codex、この skill を
 使っていないものも含む）が共有する作業の置き場である。どのセッションも同じ GitHub ユーザーで書くことが
 多く、担当者（assignee）では誰が着手したかを見分けられないので、着手は `agent:doing` ラベルと、1 行目が `着手:` の

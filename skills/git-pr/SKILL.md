@@ -5,6 +5,9 @@ description: PR の作成とマージの手順と承認規律。gh pr create / g
 
 # 概要
 
+クラウドのセッション（環境変数 `CLAUDE_CODE_REMOTE` が `true`）では、先に [cloud.md](../git-workflow/cloud.md) を読み、食い違うところはそちらに従う。
+端末では読まない。
+
 PR の作成とマージは、ユーザーが明示的に要求した場合のみ行う
 （`git-workflow` のルール 0 の終端表とルール 9）。要求された場合はこの skill に従う。
 

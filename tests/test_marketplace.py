@@ -19,9 +19,13 @@ class MarketplaceTest(unittest.TestCase):
             self.assertTrue((ROOT / path / "SKILL.md").is_file(), path)
 
     def test_default_directories_are_not_scanned(self):
-        """この形を崩すと、agents/ や skills/ の全部がクラウドに渡る。"""
+        """この形を崩すと、claude plugin install で入れたときに agents/ や skills/ の全部が読み込まれる。"""
         self.assertEqual(MANIFEST["agents"], [])
         self.assertNotIn("skills", MANIFEST)
+
+    def test_no_bin_directory(self):
+        """claude.ai は bin/ のあるプラグインを受け付けない。"""
+        self.assertFalse((ROOT / "bin").exists())
 
     def test_every_skill_is_listed_or_explained(self):
         """足した skill を、渡すかどうか決めないままにしない。"""

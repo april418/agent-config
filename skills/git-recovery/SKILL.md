@@ -5,6 +5,9 @@ description: ブランチに想定外のコミットが混入していたとき�
 
 # 概要
 
+クラウドのセッション（環境変数 `CLAUDE_CODE_REMOTE` が `true`）では、先に [cloud.md](../git-workflow/cloud.md) を読み、食い違うところはそちらに従う。
+端末では読まない。
+
 混入コミットの復旧とコンフリクト時の扱いをまとめる。共通ルール（非対話時の終端、
 命名規約、破壊的操作の承認、`<base-ref>` の定義）は `git-workflow` skill にある。
 

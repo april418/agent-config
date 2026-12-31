@@ -5,6 +5,9 @@ description: 作業ブランチを新しく切る・既存ブランチへ切り�
 
 # 概要
 
+クラウドのセッション（環境変数 `CLAUDE_CODE_REMOTE` が `true`）では、先に [cloud.md](../git-workflow/cloud.md) を読み、食い違うところはそちらに従う。
+端末では読まない。
+
 ブランチの位置を動かす操作の手順をまとめる。共通ルール（非対話時の終端、
 命名規約、破壊的操作の承認、`<base-ref>` の定義）は `git-workflow` skill にある。
 
