@@ -1,6 +1,6 @@
 """斜めの設定画とモデルを、部位ごとに向き・縮尺・位置を合わせてから比べる。
 
-    uv run python oblique.py views.json --out 出力先 --render "blender -b out/model.blend --python-exit-code 1 -P scripts/render.py --" [--keep]
+    uv run python oblique.py views.json --out 出力先 --render "blender -b out/model.blend --python-exit-code 1 -P scripts/render.py --" [--keep | --pose 向き.json]
 
 正面・側面・背面だけに合わせた形は、その間の向きで崩れても数字に出ない。斜めの設定画は描かれた向きが分からず、
 顔と胴で向きが違い、ポーズも立ち絵と違うことが多いので、全身ではなく部位ごとに合わせる。
@@ -13,9 +13,11 @@ views.json に次の項目を足しておく（座標は設定画の画素、at 
   }
 crop は 1 体分の範囲、az は探す方位角の範囲、height は頭頂から靴底までのモデルの高さ、top は頭頂の Y（省くと 10）、drop は比べない色（手前に垂れて体を隠す髪など）、
 部位に "roll": [-15, 15] のように書くと、首をかしげて描いた図に合わせて、画面の中の傾き（度）も探す。
+部位の "limit" は、その部位の合計の平均の下限。下回ると終了コード 1 で終わる。向きを合わせ直すと値が動くので、--keep か --pose を付けたときだけ比べる。
 部位の colors は、その部位で全体の colors の代わりに使う色。顔は、髪・瞳・肌の色だけで、頭とは別の部位にする。アニメの設定画では、顔だけが正面寄りに描かれていることがある。
 --render のコマンドの後ろに「出力.png 方位角 x0 x1 y0 y1 倍率 表情」を続けて呼ぶ。環境変数 RENDER_ALPHA=1 で背景を透明にする。
---keep を付けると、前に決めた向きと縮尺を使い回す（新しく足した部位だけは探す）。形を直した前後を比べるときは、合わせ直すと差が隠れるので必ず付ける。
+--keep を付けると、出力先の oblique.json にある向きと縮尺を使い回す（新しく足した部位だけは探す）。形を直した前後を比べるときは、合わせ直すと差が隠れるので必ず付ける。
+--pose は、別の場所に保存した oblique.json を使う。リポジトリに入れておけば、まっさらな複製でも同じ条件で採点できる。書き換えはしない。
 「範囲の端」と出たら、本当の向きは範囲の外にある。az を広げて探し直す。
 
 出力: oblique.json（向き・縮尺・点数）、oblique_<部位>.png（上から設定画、モデル、輪郭の差。灰=一致、赤=設定画だけ、青=描画だけ）、
@@ -195,12 +197,20 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--render", required=True)
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--pose")
     a = ap.parse_args()
     cfg, out = json.loads(Path(a.views).read_text()), Path(a.out)
     ob, colors = cfg["oblique"], cfg["colors"]
+    if odd := {k for q in ob["parts"].values() for k in q} - {"at", "roll", "drop", "colors", "limit"}:
+        raise SystemExit(f"views.json の oblique の部位に、知らない項目がある: {'、'.join(sorted(odd))}")
     mark(out / f"oblique_{p}{k}.png" for p in ob["parts"] for k in ("", "_lines"))
-    pose = json.loads((out / "oblique.json").read_text()) if a.keep else {}
+    fixed = a.pose or (out / "oblique.json" if a.keep else None)
+    pose, low = json.loads(Path(fixed).read_text()) if fixed else {}, []
     figs = {f["name"]: (f, *figure(f)) for f in ob["figures"]}
+    if a.pose and (odd := [f"{p} の {n}" for p in ob["parts"] for n in figs if n not in pose.get(p, {})]):
+        raise SystemExit(
+            f"{a.pose} に向きが無い: {'、'.join(odd)}。このファイルを出力先の oblique.json に写し、--keep で流すと、足りない向きだけを探す。できた oblique.json を写し直す"
+        )
     dropped = {part["drop"] for part in ob["parts"].values() if part.get("drop")}
     for c, r in colors.items():  # 背中だけの飾りのように、斜めの図に写らない色もある
         if not any((color_mask(im, r) & mask).any() for _, im, mask, _ in figs.values()):
@@ -272,8 +282,13 @@ def main():
             thin.append(lines(ref, model))
         cv2.imwrite(str(out / f"oblique_{p}.png"), np.hstack(cols))
         cv2.imwrite(str(out / f"oblique_{p}_lines.png"), np.hstack(thin))
-        print(f"{p} の平均 {np.mean([q['total'] for q in pose[p].values()]):.4f}")
+        mean, least = np.mean([pose[p][n]["total"] for n in figs]), part.get("limit")
+        ng = fixed is not None and least is not None and not mean >= least
+        low += [p] * ng
+        print(f"{p} の平均 {mean:.4f}" + (f"（下限 {least}）" if least else "") + (" 不合格" if ng else ""))
     (out / "oblique.json").write_text(json.dumps(pose, ensure_ascii=False, indent=1))
+    if low:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
