@@ -32,6 +32,7 @@ codex_shared_skills:
   - git-push
   - git-recovery
   - git-workflow
+  - linear
   - orchestrate
   - package-manager
   - regression-safe-migration
