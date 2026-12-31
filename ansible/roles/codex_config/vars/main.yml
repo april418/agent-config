@@ -14,6 +14,7 @@ codex_frontend_design_skill_url: "{{ (lookup('ansible.builtin.file', role_path +
 codex_frontend_design_dir: "{{ ansible_facts['env'].XDG_DATA_HOME | default(ansible_facts['env'].HOME + '/.local/share', true) }}/dotfiles/codex-skills/frontend-design"
 # Claude Code に配る skill のうち、Codex にも見せるもの。
 # orchestrate は Claude Code の subagent と worktree の分離を前提にした手順なので入れない。
+# linear は orchestrate から使い、claude.ai の Linear コネクタを前提にするので入れない。
 # rule-inventory は Claude Code のメモリ（~/.claude/projects）を見る手順なので入れない。
 codex_shared_skills:
   - anime-model-build

@@ -25,6 +25,7 @@
         "./skills/git-push",
         "./skills/git-recovery",
         "./skills/git-workflow",
+        "./skills/linear",
         "./skills/orchestrate",
         "./skills/package-manager",
         "./skills/review-tone",
