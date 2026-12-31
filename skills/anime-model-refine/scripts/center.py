@@ -14,7 +14,7 @@ gate.json の "center" に、測る所と許す差を書く。超えると終了
   shift の無い部位の中央値を図の中心とし、views.json の axis との差が "axis" を超えると不合格にする。
   shift は、体の中心から外れて描かれた部位の、外れている量（右が正）。引いた値が axis から "axis" の 2 倍より離れていれば、量の書き間違いとみなして不合格にする
 - 描画のずれ: 設定画の線の芯と描画の線の芯の差を、縦と横の走査線ごとに全部の組で数え、±20px の中でいちばん多く集まる量を探す。そのまわりで近い線どうしを組にし、差の中央値を出す（設定画が右か下にあれば正）。
-  "rest"（横と縦。1 つの数なら両方）を超えると不合格にする。図の高さを 3 つに分けた値も出すので、上・中・下がそろって同じ向きにずれていれば、views.json の zero をその量だけ動かして描き直す。1 か所だけなら、そこの部品がずれている。「測れない」は、その高さに組になった線がほとんど無いときに出る。描画が欠けていないかを見る。
+  "rest"（横と縦。1 つの数なら両方）を超えると不合格にする。図の高さを 3 つに分けた値も出すので、上・中・下がそろって同じ向きにずれていれば、views.json の zero をその量だけ動かして描き直す。1 か所だけなら、そこの部品がずれている。「測れない」は、その高さに組になった線がほとんど無いときに出る。設定画に線があるのに組にならなければ、描画が欠けているので不合格にする。
   片方の向きに 5px 以上ずれていると、もう片方の値は当てにならない。大きいほうから直す。
   組になった線が設定画の線の 25% に届かなければ、図か範囲を取り違えているので、これも不合格にする
 - 切り出しの検算: 位置の分かっている四角を compare.py の crop で切り出し、同じ位置に出るかを確かめる。切り出しがずれると、どの比較も同じだけずれるが、描画のずれに紛れて気づきにくい
@@ -30,6 +30,7 @@ from compare import crop, load
 from marks import known
 
 UP = 8  # 線の芯を読む細かさ
+LEAST = 50  # 図の上・中・下のずれを出すのに要る、組になった線の点の数
 
 
 def cores(im, y, x0, x1):
@@ -57,7 +58,7 @@ def lines(g, s):
 
 
 def rest(v, s):
-    """描画のずれの組を、横と縦の順に返す。組は、差の並び、その点の y（0 が図の上の端、1 が下の端）、組になった線の割合。"""
+    """描画のずれの組を、横と縦の順に返す。組は、差の並び、その点の y（0 が図の上の端、1 が下の端）、設定画の線の点すべての y。"""
     box = v["box"]
     ref, model = crop(load(v["ref"])[0], box, s), load(v["render"])[0]
     model = cv2.GaussianBlur(
@@ -76,11 +77,12 @@ def rest(v, s):
             (i, p[on[np.minimum((p * s).astype(int), len(on) - 1)]], q)
             for i, (p, q, on) in enumerate(zip(lines(a, s), lines(b, s), k, strict=True))
         ]
+        want = np.concatenate([p * s if down else np.full(len(p), i) for i, p, _ in rows]) / ref.shape[0]
         rows = [r for r in rows if len(r[1]) and len(r[2])]
         far = np.concatenate([(p[:, None] - q).ravel() for _, p, q in rows] or [np.zeros(0)])
         many, at = np.histogram(far, np.arange(-20.125, 20.25, 0.25))
         shift = at[np.convolve(many, np.exp(-0.5 * (np.arange(-6, 7) / 2) ** 2), "same").argmax()] + 0.125
-        d, high, total = [], [], sum(len(p) for _, p, _ in rows)
+        d, high = [], []
         for i, p, q in rows:
             e = p - q[np.abs(p[:, None] - q - shift).argmin(1)]
             ok = np.abs(e - shift) < 2.2
@@ -90,7 +92,7 @@ def rest(v, s):
             (
                 np.concatenate(d or [np.zeros(0)]),
                 np.concatenate(high or [np.zeros(0)]) / ref.shape[0],
-                sum(map(len, d)) / max(total, 1),
+                want,
             )
         )
     return out
@@ -166,20 +168,23 @@ def main():
             bad = True
             print(f"CENTER {n}: 不合格 測る部位が無いか、どれも読めない")
         if not a.sheet:
-            for way, most, (d, high, share) in zip("横縦", limit, rest(v, s), strict=True):
+            for way, most, (d, high, want) in zip("横縦", limit, rest(v, s), strict=True):
+                share, part, lost = len(d) / max(len(want), 1), [], []
                 if share < 0.25:
                     bad = True
                     print(f"REST {n} {way}: 不合格 組になった線が {share:.0%} しかない。描画の範囲か、図を確かめる")
                     continue
-                part = [
-                    f"{np.median(d[on]):+.2f}" if (on := (high >= a) & (high < a + 1 / 3)).sum() > 50 else "測れない"
-                    for a in (0, 1 / 3, 2 / 3)
-                ]
-                ng = abs(np.median(d)) > most
+                for name, y0 in zip("上中下", (0, 1 / 3, 2 / 3), strict=True):
+                    on = (high >= y0) & (high < y0 + 1 / 3)
+                    part.append(f"{name} {np.median(d[on]):+.2f}" if on.sum() > LEAST else f"{name} 測れない")
+                    if on.sum() <= LEAST and ((want >= y0) & (want < y0 + 1 / 3)).sum() > 10 * LEAST:
+                        lost.append(name)
+                ng = abs(np.median(d)) > most or bool(lost)
                 bad |= ng
                 print(
-                    f"REST {n} {way}: 描画のずれ {np.median(d):+.2f}px（上 {part[0]}・中 {part[1]}・下 {part[2]}、組になった線 {share:.0%}、許す差 {most:g}）"
+                    f"REST {n} {way}: 描画のずれ {np.median(d):+.2f}px（{'・'.join(part)}、組になった線 {share:.0%}、許す差 {most:g}）"
                     + (" 不合格" if ng else "")
+                    + (f"。{'・'.join(lost)}は、設定画に線があるのに描画に無い" if lost else "")
                 )
     if bad:
         raise SystemExit(1)

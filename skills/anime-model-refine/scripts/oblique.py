@@ -209,7 +209,7 @@ def main():
     figs = {f["name"]: (f, *figure(f)) for f in ob["figures"]}
     if a.pose and (odd := [f"{p} の {n}" for p in ob["parts"] for n in figs if n not in pose.get(p, {})]):
         raise SystemExit(
-            f"{a.pose} に向きが無い: {'、'.join(odd)}。--pose を付けずに流し、できた oblique.json を写し直す"
+            f"{a.pose} に向きが無い: {'、'.join(odd)}。このファイルを出力先の oblique.json に写し、--keep で流すと、足りない向きだけを探す。できた oblique.json を写し直す"
         )
     dropped = {part["drop"] for part in ob["parts"].values() if part.get("drop")}
     for c, r in colors.items():  # 背中だけの飾りのように、斜めの図に写らない色もある
