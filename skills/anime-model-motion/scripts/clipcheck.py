@@ -1,7 +1,7 @@
-"""書き出した GLB / VRM の動きを、つなぎ目・1 コマの急な回転・手首のねじれの 3 つで調べる。標準ライブラリだけで動く。
+"""書き出した GLB / VRM の動きを、つなぎ目・1 コマの急な回転・手首のねじれ・関節の範囲の 4 つで調べる。標準ライブラリだけで動く。
 
     python3 clipcheck.py モデル.glb [--loop 名前 ...] [--home 名前] [--travel] [--hands 名前 ...]
-                         [--fps 30] [--join 0.5] [--jump 25] [--wrist 0.6]
+                         [--fps 30] [--join 0.5] [--jump 25] [--wrist 0.6] [--limits limits.json]
 
 - つなぎ目: --loop の動きは最初と最後の姿が同じか。--home を渡すと、ほかの動きの始まりと終わりが、その動きの最初の姿と同じかも見る。
   回転は度、位置は骨格の高さに対する % で、どちらも --join を超えると不合格。前へ進む動きは --travel で位置を見ない。
@@ -10,6 +10,8 @@
 - 手首: 手が前腕に対して長さの軸で何度ねじれたかを測り、残る太さの目安 |cos(角度 / 2)| が --wrist を下回る所。
   2 本の骨が半分ずつ効く所の、線形の重みでの計算値である。90 度で約 0.71、180 度で 0 になる。ねじりを分ける補助の骨や、
   頂点ごとの実際の重みは見ないので、低く出た所は絵で確かめる
+- 関節の範囲: --limits に {"骨の名前": {"bend": 度, "twist": 度}} を書いた JSON を渡すと、初期姿勢からの曲げとねじれの
+  大きさが上限を超えた所。ねじれは、骨の先（最初の子の骨、無ければ親から来る向き）を軸に測る。曲げた向きは区別しない
 
 手は VRM の設定か、LeftHand・hand.L・J_Bip_L_Hand のような名前で探す。見つからなければ --hands で渡す。
 初期姿勢はノードに書かれた姿勢とみなす。1 つでも不合格なら終了コード 1、調べる動きが無ければ 2。
@@ -172,6 +174,32 @@ def hands(g, names):
     return [i for i, n in enumerate(nodes) if side.search(n.get("name", ""))]
 
 
+def bent(q, axis):
+    """初期姿勢からの回転を、軸の折れ（曲げ）と軸まわりのねじれに分ける。度の大きさで返す。"""
+    s = sum(x * y for x, y in zip(q, axis))
+    size = math.hypot(s, q[3])
+    twist = math.degrees(2 * math.atan2(abs(s), abs(q[3]))) if size > 0.2 else None  # 大きく折れると決まらない
+    return math.degrees(2 * math.acos(min(1.0, size))), twist
+
+
+def limits(path, name):
+    with open(path, encoding="utf-8") as f:
+        table = json.load(f)
+    out = {}
+    for bone, lim in table.items():
+        ids = [i for i, n in enumerate(name) if n == bone]
+        if len(ids) != 1:
+            sys.exit(f"--limits の骨が{'無い' if not ids else '2 つ以上ある'}: {bone}")
+        if not isinstance(lim, dict) or not lim or lim.keys() - {"bend", "twist"}:
+            sys.exit(f"--limits は bend と twist だけを書く: {bone}")
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 180 for v in lim.values()):
+            sys.exit(f"--limits の値は 0〜180 の度で書く: {bone}")
+        out[ids[0]] = lim
+    if not out:
+        sys.exit("--limits に骨が 1 つも無い")
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("model")
@@ -183,6 +211,7 @@ def main():
     ap.add_argument("--join", type=float, default=0.5)
     ap.add_argument("--jump", type=float, default=25)
     ap.add_argument("--wrist", type=float, default=0.6)
+    ap.add_argument("--limits")
     a = ap.parse_args()
     if a.fps <= 0:
         ap.error("fps は 0 より大きくする")
@@ -205,6 +234,12 @@ def main():
             i = parent[i]
             t, q = tuple(x + y for x, y in zip(base[i][0], turn(base[i][1], t))), mul(base[i][1], q)
         return t
+
+    bounds = limits(a.limits, name) if a.limits else {}
+
+    def along(i):
+        ends = [base[c][0] for c in nodes[i].get("children", []) if any(base[c][0])]
+        return norm(ends[0] if ends else turn(inv(base[i][1]), base[i][0]))
 
     joints = {j for s in g.get("skins", []) for j in s["joints"]} or set(range(len(nodes)))
     ys = [place(i)[1] for i in joints]
@@ -273,6 +308,25 @@ def main():
             print(
                 f"  {'×' if ng else '○'} 手首 {name[i]}: 残る太さ {left:.2f}（ねじれ {math.degrees(2 * math.acos(min(1, left))):.0f} 度、{ts[k]:.2f} 秒）"
             )
+        for i, lim in bounds.items():
+            if i not in tracks:
+                print(f"  － 範囲 {name[i]}: この動きでは動かない")
+                continue
+            got = [bent(mul(inv(base[i][1]), q), along(i)) for _, q in tracks[i]]
+            for part, label, top_of in (("bend", "曲げ", 0), ("twist", "ねじれ", 1)):
+                if part not in lim:
+                    continue
+                seen = [(v[top_of], k) for k, v in enumerate(got) if v[top_of] is not None]
+                if not seen:
+                    bad += 1
+                    print(f"  × 範囲 {name[i]}: 折れが大きく、{label}を測れない")
+                    continue
+                v, k = max(seen)
+                ng = v > lim[part] + 0.01
+                bad += ng
+                print(
+                    f"  {'×' if ng else '○'} 範囲 {name[i]}: {label} {v:.0f} 度（上限 {lim[part]:g}、{ts[k]:.2f} 秒）"
+                )
     print(f"不合格 {bad}")
     sys.exit(bool(bad))
 
