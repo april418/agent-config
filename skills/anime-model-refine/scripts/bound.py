@@ -4,9 +4,9 @@
 # ///
 """輪郭の食い違いのうち、どれだけが設定画どうしの差なのかを部位ごとに出す。
 
-    uv run bound.py views.json --front front:239 --back back:978 [--side left] [--band 頭:0:205 ...] [--out map.png]
+    uv run bound.py views.json --front front --back back [--side left] [--band 頭:0:205 ...] [--out map.png]
 
-views.json は compare.py と同じもの。front と back の数は、体の中心の x（設定画の画素）。描画は透明な背景で作っておく。
+views.json は compare.py と同じもの。front と back は図の名前。左右に裏返す軸は、設定画では体の中心（views.json の axis）、描画ではモデルの原点（zero）に置く。front:239.5 のように書けば、設定画の軸にその数を使う。描画は透明な背景で作っておく。
 真後ろの輪郭は真正面を裏返した形になる。そこで正面図・背面図と、それぞれを裏返した 4 枚を重ね、画素ごとに少数側の枚数を数える。
 この和が、左右対称の 1 つの形で届く食い違いの下限になる。左右対称でない部品（垂れたホースなど）のある所では、目安にとどまる。
 side に真横の図を渡すと、輪郭の食い違いを大きい順に出す。前後の位置は正面と背面の輪郭に影響しないので、ここに残る差は動かして試せる。
@@ -30,6 +30,7 @@ p.add_argument("--out")
 a = p.parse_args()
 cfg = json.loads(Path(a.views).read_text())
 s = int(cfg.get("scale", 3))
+U = 2 * s  # 輪郭を重ねる細かさ（設定画の 1 画素あたり）
 
 
 def masks(name):
@@ -45,14 +46,23 @@ def masks(name):
 
 
 def centered(arg):
-    name, cx = arg.rsplit(":", 1)
+    """設定画とモデルの輪郭を、それぞれの軸が中央に来るように置き直す。軸が画素の途中にあってもずれないよう、倍の細かさにする。"""
+    name, _, cx = arg.partition(":")
     sr, sm, v = masks(name)
+    cx = cx or v.get("axis")
+    if cx is None:
+        raise SystemExit(f"{name}: 体の中心が無い。views.json の axis に書くか、{name}:239.5 のように渡す")
     x0, y0, x1, _ = v["box"]
-    w = round(max(float(cx) - x0, x1 - float(cx)) * s)
-    k = round((float(cx) - x0) * s)
-    return [
-        cv2.copyMakeBorder(m.astype(np.uint8), 0, 0, w, w, cv2.BORDER_CONSTANT)[:, k : k + 2 * w] for m in (sr, sm)
-    ], y0
+    mid = [float(cx), compare.origin(v)[0] if "zero" in v else float(cx)]
+    w, out = round(max(max(c - x0, x1 - c) for c in mid) * U), []
+    for m, c in zip((sr, sm), mid, strict=True):
+        k = round((c - x0) * U)
+        out.append(
+            cv2.copyMakeBorder(np.repeat(np.repeat(m.astype(np.uint8), 2, 0), 2, 1), 0, 0, w, w, cv2.BORDER_CONSTANT)[
+                :, k : k + 2 * w
+            ]
+        )
+    return out, y0
 
 
 (f, mf), y0 = centered(a.front)
@@ -76,11 +86,11 @@ print(
 low = np.minimum(count, 4 - count)
 got = np.sum([r != m for r, m in zip(ref, model)], 0, dtype=int)
 edge = np.sum([cv2.Canny(r * 255, 50, 150) > 0 for r in ref], 0, dtype=int)
-y = np.arange(h) / s + y0
+y = np.arange(h) / U + y0
 print("部位 | 1 枚あたりの食い違い px² | 下限 px² | 差 px² | 差を縁の長さで割った幅 px")
 for name, top, bottom in [*(q.split(":") for q in a.band), ("全体", y[0], y[-1] + 1)]:
     r = (y >= float(top)) & (y < float(bottom))
-    g, n, e = got[r].sum() / 4 / s**2, low[r].sum() / 4 / s**2, edge[r].sum() / 4 / s
+    g, n, e = got[r].sum() / 4 / U**2, low[r].sum() / 4 / U**2, edge[r].sum() / 4 / U
     print(f"{name} | {g:.0f} | {n:.0f} | {g - n:.0f} | {(g - n) / max(e, 1):.2f}")
 if a.out:  # 灰は設定画どうしが食い違う所、赤はモデルを直せば縮む所
     im = np.full((h, w, 3), 255, np.uint8)

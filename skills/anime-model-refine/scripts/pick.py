@@ -4,7 +4,7 @@
 
 points.json は limit.py と同じもので、次の項目も読む。
   "unit": {"m_per_px": 0.00175, "ground": 984, "axis": 565}   設定画の 1 画素の長さ（m）、地面の y、奥行きの原点の x
-  "center": 239                                                  描画で正面図と重ねている中心の x
+  "center": [239.33, 0.33]                                       描画で正面図と重ねている原点。views.json の、正面図の zero と同じ
   "on": {"iris": ["Face", "Head"], "chk": ["Cheek*"]}            目印ごとの、当てる部品の名前（* が使える）。末尾の R・L は省ける。空にすると取らない
 
 正面図の目印の所へ正面から光線を当て、名前を挙げた部品のうち、いちばん手前の面の奥行きを取る。ほかの部品に隠れていてもよい。
@@ -49,7 +49,7 @@ for k, (x, y) in c["front"].items():
     names = c["on"].get(k, c["on"].get(k[:-1] if k[-1] in "RL" else k, ["*"]))
     if not names:
         continue
-    x, y = x + 0.5 - c["center"], y + 0.5
+    x, y = x + 0.5 - c["center"][0], y + 0.5 - c["center"][1]
     for dy, dx in sorted(
         ((-a / 2, b * 0.4) for a in range(17) for b in range(-8, 9)), key=lambda q: q[0] ** 2 + q[1] ** 2
     ):
