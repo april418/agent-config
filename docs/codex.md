@@ -4,7 +4,7 @@
 
 ## 配らないもの
 
-- `orchestrate`・`rule-inventory`・`token-usage` の skill。Claude Code の subagent、メモリ、会話の記録を使う手順である
+- `rule-inventory`・`token-usage` の skill。Claude Code の subagent、メモリ、会話の記録を使う手順である
 - `explore.md` の subagent。Claude Code に組み込まれた subagent のモデルを変えるだけの定義である
 - Claude Code の会話の記録を読むフック、上の skill のためのフック、利用枠の消費率を記録する `usage-limit-log`
 
@@ -55,8 +55,9 @@ Codex にも見せる。`~/.agents/skills/<名前>` を、`claude_config` ロー
 Claude Code と同じバージョンになる。frontend-design は `claude_config` ロールがプラグインで入れ、
 `~/.claude/skills` には無いので、`claude_frontend_design_skill_url` の SKILL.md を
 `~/.local/share/dotfiles/codex-skills/frontend-design/`（`XDG_DATA_HOME` があればその下）に取り、そこへリンクする
-（`codex_shared_skill_sources`）。Claude Code の subagent と worktree の分離を前提にした
-`orchestrate` と、Claude Code のメモリを見る `rule-inventory` は入れていない。
+（`codex_shared_skill_sources`）。`orchestrate` は共通手順と [Codex 向け手順](../skills/orchestrate/platforms/codex.md) を共有する。
+subagent ごとに独立した worktree を明示し、同じ作業場所で並列に編集しない。
+Claude Code のメモリを見る `rule-inventory` は入れていない。
 skill の中の `AskUserQuestion` などの名前は、グローバル指示の冒頭にあるとおり Codex が読み替える。
 Claude Code の skill を足したり改名したり消したりしたら、Codex に見せるかを決めて `codex_shared_skills` も直す。
 `claude_config` ロールは古い `~/.claude/skills/<旧名>` のリンクを消さず、一覧から外しても `~/.agents/skills` のリンクは残るので、
@@ -73,7 +74,7 @@ Claude Code の hook のうち `codex_shared_hooks`（`ansible/roles/codex_confi
 コマンドは `claude_config` ロールが置いた `~/.claude/hooks/` のスクリプトをそのまま指すので、スクリプトの更新は Codex にも届く。
 Codex はシェルのツールを `Bash` という名前で hook に渡すので、matcher も Claude Code と同じものが当たる。
 `reply-language-guard.py` と `claim-evidence-guard.py` は Claude Code の会話記録の形を読むので入れていない。`orchestrate-slots-guard.py` と
-`orchestrate-scope-guard.py` も同じ理由に加え、Codex に見せない `orchestrate` の作業を見るものなので入れていない。
+`orchestrate-scope-guard.py` も同じ理由で入れていない。Codex の orchestrate は台帳で担当と承認を確認し、実行役の状態を取得して枠を管理する。
 `rule-inventory-notice.py` も、Codex に見せない skill を勧めるので入れていない。hook を足したり改名したりしたら、
 Codex に登録するかを決めて `codex_shared_hooks` も直す。一覧の名前が `settings.json` の hook に無ければ、登録せずに知らせる。
 Codex は信頼した hook だけを走らせる。信頼はスクリプトの中身ではなく、`hooks.json` の中の位置（イベントと、その中の組と hook の順番）と、
@@ -105,7 +106,7 @@ Codex / ChatGPT デスクトップの Settings → Import にある Claude Code 
 取り込みは同じ名前のフォルダやリンクがあれば写さないので、写したものは古いまま残り、このロールのリンクも上書きされない
 （[openai/codex#55903](https://github.com/openai/codex/issues/55903)）。一方、取り込める項目を数えるときはリンクを
 フォルダとみなさないので、リンクにした skill も Import の画面に取り込める項目として出続ける。skill はこのロールのリンクで渡し、
-取り込まない。取り込むと、手で取り込んでも自動更新でも、退避した `orchestrate`・`synced/`・`.trash/` の写しがまた写される。
+取り込まない。取り込むと、手で取り込んでも自動更新でも、退避した `synced/`・`.trash/` の写しがまた写される。
 取り込みが写した skill は、次の順に片付ける。先に自動更新を止めないと、退避した写しが次の自動更新で戻る。
 
 1. Settings → Import の自動更新（文書の「Keep imported work in sync」）を切るか、取り込む項目から skill を外す
