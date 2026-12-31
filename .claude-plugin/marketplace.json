@@ -27,6 +27,7 @@
         "./skills/git-workflow",
         "./skills/orchestrate",
         "./skills/package-manager",
+        "./skills/regression-safe-migration",
         "./skills/review-tone",
         "./skills/slide-writing",
         "./skills/subagent-brief",
