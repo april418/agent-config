@@ -10,7 +10,7 @@ Linear には依頼の中身と優先度を、GitHub には作業と状態を置
 
 GitHub 側の読み書きは gh-issue skill に従う。この skill は、その前後の Linear の読み書きだけを持つ。
 
-複数のトラックを並行して回す orchestrate skill がある環境では、そこからも使う。無い環境では、振り分けた Issue を gh-issue の手順で
+複数のトラックを並行して回す orchestrate skill が使える環境では、そこからも使う。使えない環境では、振り分けた Issue を gh-issue の手順で
 1 件ずつ、依存の順に進める。
 
 ## 先に守ること

@@ -38,6 +38,23 @@
   `git fetch --unshallow origin` を流す
 - push 済みのブランチにベースを取り込むとき、環境が merge を指定していれば、ルール 8 より先にして merge する
 
+## コミットの名義
+
+クラウドの git の初期設定はエージェントの名義（`Claude <noreply@anthropic.com>`）なので、そのままでは git-commit の Step 2.7 を
+通らない。Step 2.7 の順で決めた本人の表記を、clone したリポジトリだけに設定してよい。git-workflow のルール 9 の
+「git config の変更」の例外で、`--global` の設定は変えない。
+
+```bash
+git config --local user.name '<名前>'
+git config --local user.email '<メールアドレス>'
+```
+
+- 過去のコミットのどれが本人のものかは、`gh api 'repos/<R>/commits?author=<本人のログイン名>&per_page=30' --jq '.[] | select(.parents | length < 2) | .commit.author | [.name, .email] | @tsv' | sort | uniq -c`
+  で見る。複数あれば、件数の多いものにする
+- プロジェクトの指示にも過去のコミットにも無ければ、名前とメールアドレスをユーザーに聞く。環境が渡すアカウントのメールアドレスを、
+  聞かずに使わない
+- 環境の指示の例で `Co-Authored-By` の下に `Claude-Session:` があっても、git-commit のとおり `Co-Authored-By` を最後の行にする
+
 ## ユーザーに聞くとき
 
 `AskUserQuestion` が無くても、ユーザーは返事ができるので、非対話とはみなさない。本文が `AskUserQuestion` で聞く場面では、次のようにする。
