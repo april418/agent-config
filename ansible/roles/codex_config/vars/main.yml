@@ -13,7 +13,6 @@ codex_shared_skills_source_dir: "{{ ansible_facts['env'].HOME }}/.claude/skills"
 codex_frontend_design_skill_url: "{{ (lookup('ansible.builtin.file', role_path + '/../claude_config/vars/main.yml') | from_yaml).claude_frontend_design_skill_url }}"
 codex_frontend_design_dir: "{{ ansible_facts['env'].XDG_DATA_HOME | default(ansible_facts['env'].HOME + '/.local/share', true) }}/dotfiles/codex-skills/frontend-design"
 # Claude Code に配る skill のうち、Codex にも見せるもの。
-# orchestrate は Claude Code の subagent と worktree の分離を前提にした手順なので入れない。
 # rule-inventory は Claude Code のメモリ（~/.claude/projects）を見る手順なので入れない。
 codex_shared_skills:
   - anime-model-build
@@ -33,7 +32,10 @@ codex_shared_skills:
   - git-push
   - git-recovery
   - git-workflow
+  - linear
+  - orchestrate
   - package-manager
+  - regression-safe-migration
   - review-tone
   - slide-writing
   - subagent-brief
@@ -48,7 +50,7 @@ codex_shared_skill_paths: "{{ dict(codex_shared_skills | zip(codex_shared_skills
 codex_claude_hooks: "{{ (lookup('ansible.builtin.file', codex_agents_dir + '/settings.json') | from_json).hooks }}"
 # Claude Code の hook のうち、Codex にも登録するもの。コマンドの先頭の語のファイル名で選ぶ。
 # reply-language-guard.py、claim-evidence-guard.py、orchestrate-slots-guard.py、orchestrate-scope-guard.py は Claude Code の
-# 会話記録の形を読むので入れない。orchestrate-*-guard.py が見る orchestrate skill も、Codex には見せていない。
+# 会話記録の形を読むので入れない。orchestrate の Codex 手順は台帳で担当と実行枠を確認する。
 # rule-inventory-notice.py は、Codex に見せていない rule-inventory skill を勧めるので入れない。
 codex_shared_hooks:
   - dotfiles

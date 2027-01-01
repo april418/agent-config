@@ -16,7 +16,8 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from compare import load
+from compare import load, origin
+from oblique import matrix
 from pending import mark
 
 
@@ -39,7 +40,7 @@ def main():
     ]
     names = [Path(a.out) / f"{v['name']}_{y:03d}.png" for v, y, _ in bands]
     if any("az" not in v or "zero" not in v for v, *_ in bands):
-        raise SystemExit("views.json の view に、方位角 az と、横の座標が 0 になる位置 zero を書く")
+        raise SystemExit("views.json の view に、方位角 az と、モデルの座標 (0, 0) が来る位置 zero を書く")
     mark(names)
     tmp, args = Path(tempfile.mkdtemp()), []
     for i, (v, y0, y1) in enumerate(bands):
@@ -49,7 +50,7 @@ def main():
         raise SystemExit(r.stdout[-1500:] + r.stderr[-1500:])
     for i, (v, y0, y1) in enumerate(bands):
         size = (2 * w * s, (y1 - y0) * s)
-        m = np.float32([[1 / s, 0, v["zero"] - w], [0, 1 / s, y0]])
+        m = matrix((1, *origin(v)), s, -w, y0)
         art = cv2.warpAffine(
             load(v["ref"])[0], m, size, flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP, borderValue=(255, 255, 255)
         )

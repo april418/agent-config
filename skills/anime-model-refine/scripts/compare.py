@@ -1,17 +1,21 @@
 """設定画とモデルの描画を同じ縮尺で重ね、差を数値と画像で出す。
 
     uv run python compare.py views.json --out 出力先
+    uv run python compare.py views.json --shots front left      … 比べずに、その図を描く範囲だけを書く
 
 views.json の形（座標はすべて設定画の画素。部品の box は view の box の中に取る）:
 {
   "scale": 3,
-  "views": [{"name": "front", "ref": "reference/main.png", "box": [8, 10, 468, 995],
+  "views": [{"name": "front", "az": 0, "zero": [238.33, 0.33], "ref": "reference/main.png", "box": [8, 10, 468, 995],
              "render": "renders/front.png", "guides": [283, 706, 983], "ignore": [[190, 300, 290, 370]]}],
   "colors": {"teal": [[70, 96], [90, 255], [110, 255]], "hair": [[168, 3], [85, 255], [150, 255]]},
   "parts": [{"name": "arm ring", "view": "front", "color": "teal", "box": [138, 335, 188, 380]},
             {"name": "twintail", "view": "left", "color": "hair", "box": [595, 250, 745, 700], "rows": 40}],
   "zoom": {"face": ["front", 176, 176, 301, 260]}
 }
+座標は画素の端で数える。画素 i は i から i+1 までを占め、その中心は i+0.5 になる。
+az はカメラの方位角。zero は、モデルの座標 (0, 0) が来る設定画の位置で、box と合わせて描く範囲が決まる。--shots が「画像 方位角 左 右 上 下 倍率 neutral」を書くので、描画のコマンドへそのまま渡す。
+範囲を手で書くと、zero を直したときに描画だけがずれる。zero は center.py で測って決める。
 render は box と同じ範囲を写した画像で、背景を透明にしておくと輪郭が正確になる。colors は OpenCV の HSV（H は 0..179）の範囲で、
 H の下限が上限より大きければ 0 をまたぐ。guides は設定画に引かれた水平の補助線の y。rows を付けた部品は、
 その間隔の y ごとに左端・右端・幅も測る。
@@ -31,6 +35,7 @@ ignore は比べない範囲で、設定画と意図して変えた所だけを�
 
 import argparse
 import json
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import cv2
@@ -51,9 +56,42 @@ def load(path):
     return im, None
 
 
+def origin(v):
+    """モデルの座標 (0, 0) が来る、設定画の位置。zero に横の数だけを書いた図では、縦を 0 とする。"""
+    z = v["zero"]
+    return tuple(z) if isinstance(z, list) else (z, 0)
+
+
+def shots(cfg, names):
+    """図を描く範囲。描画のコマンドに渡す並びで返す。"""
+    views = {v["name"]: v for v in cfg["views"]}
+    if odd := [n for n in names if n not in views]:
+        raise SystemExit(f"views.json に無い図: {'、'.join(odd)}")
+    out = []
+    for v in map(views.get, names):
+        (x, y), (x0, y0, x1, y1) = origin(v), v["box"]
+        out += [
+            v["render"],
+            *(
+                f"{k:g}"
+                for k in (
+                    v["az"],
+                    round(x0 - x, 3),
+                    round(x1 - x, 3),
+                    round(y0 - y, 3),
+                    round(y1 - y, 3),
+                    cfg.get("scale", 3),
+                )
+            ),
+            "neutral",
+        ]
+    return out
+
+
 def crop(im, box, s):
+    """box の範囲を s 倍で切り出す。座標は画素の端で数える（画素 i は i から i+1 までを占める）。描画の画素も同じ数え方なので、そろえないと (s-1)/2s 画素ずれて重なる。"""
     x0, y0, x1, y1 = box
-    m = np.float32([[s, 0, -x0 * s], [0, s, -y0 * s]])
+    m = np.float32([[s, 0, (s - 1) / 2 - x0 * s], [0, s, (s - 1) / 2 - y0 * s]])
     return cv2.warpAffine(
         im, m, (round((x1 - x0) * s), round((y1 - y0) * s)), flags=cv2.INTER_CUBIC, borderValue=(255, 255, 255)
     )
@@ -115,7 +153,7 @@ def iou(a, b):
 
 
 def rows(mask, box, part, step, s):
-    """y ごとの左端・右端・幅。何も無い行は None。"""
+    """y ごとの左端・右端・幅。何も無い行は None。右端は、最後の画素の右の縁。"""
     x0, y0, x1, y1 = part
     out = {}
     for y in range(int(y0) + step // 2, int(y1), step):
@@ -123,8 +161,8 @@ def rows(mask, box, part, step, s):
         out[y] = (
             [
                 round(float(line[0] / s + x0), 1),
-                round(float(line[-1] / s + x0), 1),
-                round(float((line[-1] - line[0]) / s), 1),
+                round(float((line[-1] + 1) / s + x0), 1),
+                round(float((line[-1] + 1 - line[0]) / s), 1),
             ]
             if len(line)
             else None
@@ -174,8 +212,8 @@ def blob(mask, box, part, s):
     # 慣性主軸の角度。長短の差が小さい形では向きが定まらないので None にする
     ang = np.degrees(0.5 * np.arctan2(2 * m["mu11"], m["mu20"] - m["mu02"]))
     return {
-        "center": [round(cx / s + x0, 1), round(cy / s + y0, 1)],
-        "size": [round(max(wh) / s, 1), round(min(wh) / s, 1)],
+        "center": [round((cx + 0.5) / s + x0, 1), round((cy + 0.5) / s + y0, 1)],
+        "size": [round((max(wh) + 1) / s, 1), round((min(wh) + 1) / s, 1)],
         "angle": round(float(ang), 1) if max(wh) > 1.25 * min(wh) else None,
         "touches_box": bool(q[0].any() or q[-1].any() or q[:, 0].any() or q[:, -1].any()),
     }
@@ -259,7 +297,7 @@ def measure(r, m, alpha, v, cfg):
     }
     flip = None
     if "axis" in v:
-        shift = np.float32([[-1, 0, 2 * (v["axis"] - box[0]) * s], [0, 1, 0]])
+        shift = np.float32([[-1, 0, 2 * (v["axis"] - box[0]) * s - 1], [0, 1, 0]])
         flip = lambda k: cv2.warpAffine(k.astype(np.uint8), shift, k.shape[::-1]) > 0
         res["ref_mirror"] = {
             "silhouette_iou": iou(sr, flip(sr)),
@@ -295,71 +333,62 @@ def total(res):
     )
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("views")
-    ap.add_argument("--out", required=True)
-    a = ap.parse_args()
-    cfg = json.loads(Path(a.views).read_text())
-    s, out = int(cfg.get("scale", 3)), Path(a.out)
-    out.mkdir(parents=True, exist_ok=True)
-    colors, report, masks, there = cfg.get("colors", {}), {"views": {}, "parts": []}, {}, set()
+def look(job):
+    """1 つの図を測り、比べた画像を書く。値と、設定画で拾えた色と、その図にある部品の値（並びの番号、値）を返す。"""
+    v, cfg, out = job
+    cv2.setNumThreads(2)  # 図ごとに並行で流すので、1 つが計算機を占めないようにする
+    s, colors, box, n = int(cfg.get("scale", 3)), cfg.get("colors", {}), v["box"], v["name"]
     pal = {
-        n: tuple(
-            int(v)
-            for v in cv2.cvtColor(np.uint8([[[i * 179 // max(1, len(colors)), 200, 220]]]), cv2.COLOR_HSV2BGR)[0, 0]
+        c: tuple(
+            int(q)
+            for q in cv2.cvtColor(np.uint8([[[i * 179 // max(1, len(colors)), 200, 220]]]), cv2.COLOR_HSV2BGR)[0, 0]
         )
-        for i, n in enumerate(colors)
+        for i, c in enumerate(colors)
     }
-    for v in cfg["views"]:
-        box, n = v["box"], v["name"]
-        r = crop(load(v["ref"])[0], box, s)
-        there |= {
-            c for c, rng in colors.items() if color_mask(r, rng).any()
-        }  # ignore の中にだけある色もあるので、白く塗る前に見る
-        m, alpha = [
-            i if i is None else cv2.resize(i, r.shape[1::-1], interpolation=cv2.INTER_AREA) for i in load(v["render"])
-        ]
-        cv2.imwrite(str(out / f"{n}_side.png"), np.hstack([r, m]))
-        for part, (view, x0, y0, x1, y1) in cfg.get("zoom", {}).items():
-            if view == n:
-                k = 700 / (y1 - y0)
-                z = [
-                    cv2.resize(
-                        i[
-                            round((y0 - box[1]) * s) : round((y1 - box[1]) * s),
-                            round((x0 - box[0]) * s) : round((x1 - box[0]) * s),
-                        ],
-                        (round((x1 - x0) * k), 700),
-                        interpolation=cv2.INTER_CUBIC,
-                    )
-                    for i in (r, m)
-                ]
-                cv2.imwrite(str(out / f"{part}_zoom.png"), np.hstack([z[0], np.zeros((700, 6, 3), np.uint8), z[1]]))
-        res, got = measure(r, m, alpha, v, cfg)
-        report["views"][n] = res
-        cols = [np.full_like(r, 255), np.full_like(r, 255)]
-        for c, (p, q) in got["masks"].items():
-            masks[n, c] = (p, q, box)
-            cols[0][p], cols[1][q] = pal[c], pal[c]
-        sr, sm, er, em, nr, nm = [got[k] for k in ("sr", "sm", "er", "em", "nr", "nm")]
-        cv2.imwrite(
-            str(out / f"{n}_diff.png"),
-            np.where(got["diff"][..., None], np.uint8(RED), got["m"] // 2 + 127).astype(np.uint8),
-        )
-        cv2.imwrite(str(out / f"{n}_outline.png"), paint(sr.shape, (sr & sm, GREY), (sr & ~sm, RED), (sm & ~sr, BLUE)))
-        cv2.imwrite(
-            str(out / f"{n}_lines.png"),
-            paint(sr.shape, (fat(er & nr), GREY), (fat(em & ~nm), BLUE), (fat(er & ~nr), RED)),
-        )
-        cv2.imwrite(str(out / f"{n}_color.png"), np.hstack(cols))
-    for c in colors:
-        if c not in there:
-            raise SystemExit(f"色 {c} は、設定画のどの図でも拾えない。範囲を直す")
-    for p in cfg.get("parts", []):
-        a_, b_, box = masks[p["view"], p["color"]]
+    r = crop(load(v["ref"])[0], box, s)
+    there = {
+        c for c, rng in colors.items() if color_mask(r, rng).any()
+    }  # ignore の中にだけある色もあるので、白く塗る前に見る
+    m, alpha = [
+        i if i is None else cv2.resize(i, r.shape[1::-1], interpolation=cv2.INTER_AREA) for i in load(v["render"])
+    ]
+    cv2.imwrite(str(out / f"{n}_side.png"), np.hstack([r, m]))
+    for part, (view, x0, y0, x1, y1) in cfg.get("zoom", {}).items():
+        if view == n:
+            k = 700 / (y1 - y0)
+            z = [
+                cv2.resize(
+                    i[
+                        round((y0 - box[1]) * s) : round((y1 - box[1]) * s),
+                        round((x0 - box[0]) * s) : round((x1 - box[0]) * s),
+                    ],
+                    (round((x1 - x0) * k), 700),
+                    interpolation=cv2.INTER_CUBIC,
+                )
+                for i in (r, m)
+            ]
+            cv2.imwrite(str(out / f"{part}_zoom.png"), np.hstack([z[0], np.zeros((700, 6, 3), np.uint8), z[1]]))
+    res, got = measure(r, m, alpha, v, cfg)
+    cols = [np.full_like(r, 255), np.full_like(r, 255)]
+    for c, (p, q) in got["masks"].items():
+        cols[0][p], cols[1][q] = pal[c], pal[c]
+    sr, sm, er, em, nr, nm = [got[k] for k in ("sr", "sm", "er", "em", "nr", "nm")]
+    cv2.imwrite(
+        str(out / f"{n}_diff.png"),
+        np.where(got["diff"][..., None], np.uint8(RED), got["m"] // 2 + 127).astype(np.uint8),
+    )
+    cv2.imwrite(str(out / f"{n}_outline.png"), paint(sr.shape, (sr & sm, GREY), (sr & ~sm, RED), (sm & ~sr, BLUE)))
+    cv2.imwrite(
+        str(out / f"{n}_lines.png"), paint(sr.shape, (fat(er & nr), GREY), (fat(em & ~nm), BLUE), (fat(er & ~nr), RED))
+    )
+    cv2.imwrite(str(out / f"{n}_color.png"), np.hstack(cols))
+    parts = []
+    for i, p in enumerate(cfg.get("parts", [])):
+        if p["view"] != n:
+            continue
+        a_, b_ = got["masks"][p["color"]]
         x, y = blob(a_, box, p["box"], s), blob(b_, box, p["box"], s)
-        e = {"name": p["name"], "view": p["view"], "ref": x, "model": y}
+        e = {"name": p["name"], "view": n, "ref": x, "model": y}
         if x and y:
             e["move"] = [round(x["center"][i] - y["center"][i], 1) for i in (0, 1)]
             e["scale"] = [round(x["size"][i] / max(0.1, y["size"][i]), 2) for i in (0, 1)]
@@ -367,7 +396,35 @@ def main():
                 e["turn"] = round((x["angle"] - y["angle"] + 90) % 180 - 90, 1)
         if p.get("rows"):
             e["rows"] = {"ref": rows(a_, box, p["box"], p["rows"], s), "model": rows(b_, box, p["box"], p["rows"], s)}
-        report["parts"].append(e)
+        parts.append((i, e))
+    return res, there, parts
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("views")
+    ap.add_argument("--out")
+    ap.add_argument("--shots", nargs="+", metavar="図の名前")
+    a = ap.parse_args()
+    cfg = json.loads(Path(a.views).read_text())
+    if a.shots:
+        print(*shots(cfg, a.shots))
+        return
+    if not a.out:
+        ap.error("--out か --shots が要る")
+    out, views = Path(a.out), cfg["views"]
+    out.mkdir(parents=True, exist_ok=True)
+    if odd := {p["view"] for p in cfg.get("parts", [])} - {v["name"] for v in views}:
+        raise SystemExit(f"parts に、views に無い図の名前がある: {'、'.join(sorted(odd))}")
+    with ProcessPoolExecutor(min(3, len(views))) as pool:
+        got = list(pool.map(look, [(v, cfg, out) for v in views]))
+    for c in cfg.get("colors", {}):
+        if not any(c in there for _, there, _ in got):
+            raise SystemExit(f"色 {c} は、設定画のどの図でも拾えない。範囲を直す")
+    report = {
+        "views": {v["name"]: q[0] for v, q in zip(views, got)},
+        "parts": [e for _, e in sorted((p for q in got for p in q[2]), key=lambda p: p[0])],
+    }
     (out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
     for n, r in report["views"].items():
         print(

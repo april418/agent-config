@@ -43,6 +43,7 @@ skill は `~/.agent-config/skills` へのリンクなので、pull した時点�
 ## 詳しい説明
 
 - [docs/skills.md](docs/skills.md): 途中で別の作業を頼んだとき、ルールの棚卸し、利用枠の記録
+- [docs/linear.md](docs/linear.md): Linear のチケットを大元にして、GitHub の Issue で作業を回す
 - [docs/hooks.md](docs/hooks.md): フックが止めるもの、通し方、拾えないもの
 - [docs/characters.md](docs/characters.md): キャラクターの選び方と足し方
 - [docs/plugins.md](docs/plugins.md): yomiyasu と frontend-design の入れ方、上げ方、外し方
