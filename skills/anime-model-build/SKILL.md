@@ -137,7 +137,7 @@ uv run python <この skill>/scripts/trace_regions.py 設定画.png --box X0 Y0 
 
 - 布の下の丸みが設定画から決まらないときは、素体を物差しにして断面の差だけを足す（[references/body-and-shade.md](references/body-and-shade.md) の 1 章）
 - 服を重ねるとき、取り外せるようにするとき、腕を上げると袖が割れるときは [references/layers.md](references/layers.md) を読む。袖ぐりから袖を伸ばす作り方と、全部の層で同じ重みを使う方法がある
-- 服の面を張り直すとき、編み地や革の凹凸を付けるとき、かかとの高い靴を作るときは [references/cloth-mesh.md](references/cloth-mesh.md) を読む
+- 服の面を張り直すとき、編み地や革の凹凸を付けるとき、重ねた服を布の計算で動かすとき、かかとの高い靴を作るときは [references/cloth-mesh.md](references/cloth-mesh.md) を読む
 - ふくらんだ袖は、ふくらみの最大の位置、絞りの位置、しわの向きを設定画から読む。筒の半径を変えるだけでは風船になる
 - 襟・リボン・裾には厚みを付け、折れ目に頂点の列を置く。縁の模様は平面の座標ではなく縁からの布の長さで引く
 - 肩は、体・上着・袖・襟が重なる所である。どれが上かを決め、内側に入った点を外へ押し出す
